@@ -5,6 +5,8 @@
 class ElamonTui < Formula
   desc "Terminal client for Elamon: watch and control a computer running elamond"
   homepage "https://github.com/Dolfost/elamon-tui"
+  url "https://github.com/Dolfost/elamon-tui/archive/refs/tags/v0.2.0.tar.gz"
+  sha256 "3a39ce1a31709a090d39c85b8ca803872e71eb22dc390a8a0143f8c07e30263b"
   license "GPL-3.0-or-later"
   head "https://github.com/Dolfost/elamon-tui.git", branch: "main"
 
