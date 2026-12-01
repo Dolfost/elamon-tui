@@ -1,0 +1,109 @@
+name: Release
+
+# A tag v<version>, the version Cargo.toml has: binaries for Linux and macOS in a GitHub release,
+# then the Homebrew formula moved to that tag.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          cargo=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          if [ "$version" != "$cargo" ]; then
+            echo "::error::the tag says $version, Cargo.toml $cargo"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Linux binaries are static (musl): they run on any distribution.
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-latest, target: x86_64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo test --locked
+      - run: cargo build --locked --release --target ${{ matrix.target }}
+      - name: Pack
+        run: |
+          name=elamon-tui-${{ needs.version.outputs.version }}-${{ matrix.target }}
+          mkdir "$name"
+          cp "target/${{ matrix.target }}/release/elamon-tui" README.md LICENSE "$name/"
+          tar -czf "$name.tar.gz" "$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: elamon-tui-*.tar.gz
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum elamon-tui-*.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "elamon-tui ${{ needs.version.outputs.version }}" --generate-notes --verify-tag elamon-tui-*.tar.gz SHA256SUMS
+
+  # The formula builds from the tag's source: its address and checksum are written once the tag is out.
+  formula:
+    needs: [version, release]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Point the formula at the tag
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$GITHUB_REF_NAME.tar.gz"
+          sha=$(curl -fsSL --retry 3 "$url" | sha256sum | cut -d' ' -f1)
+          ruby - "$url" "$sha" <<'RUBY'
+          url, sha = ARGV
+          path = "Formula/elamon-tui.rb"
+          text = File.read(path)
+          stable = "  url \"#{url}\"\n  sha256 \"#{sha}\"\n"
+          if text =~ /^  url ".*"\n  sha256 ".*"\n/
+            text = text.sub(/^  url ".*"\n  sha256 ".*"\n/, stable)
+          else
+            text = text.sub(/^  license /, stable + "  license ")
+          end
+          File.write(path, text)
+          RUBY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/elamon-tui.rb
+          git diff --cached --quiet || git commit -m "Formula: elamon-tui ${{ needs.version.outputs.version }}"
+          git push origin main

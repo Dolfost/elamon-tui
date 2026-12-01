@@ -1,0 +1,126 @@
+[
+  {
+    "error": "bad_param",
+    "status": 400
+  },
+  {
+    "error": "bad_sort",
+    "status": 400
+  },
+  {
+    "error": "unknown_signal",
+    "status": 400
+  },
+  {
+    "error": "bad_name",
+    "status": 400
+  },
+  {
+    "error": "unauthorized",
+    "status": 401
+  },
+  {
+    "error": "no_pairing",
+    "status": 403
+  },
+  {
+    "error": "wrong_code",
+    "status": 403
+  },
+  {
+    "error": "pair_declined",
+    "status": 403
+  },
+  {
+    "error": "too_many_phones",
+    "status": 403
+  },
+  {
+    "error": "rekey_refused",
+    "status": 403
+  },
+  {
+    "error": "control_disabled",
+    "status": 403
+  },
+  {
+    "error": "not_permitted",
+    "status": 403
+  },
+  {
+    "error": "not_allowed",
+    "status": 403
+  },
+  {
+    "error": "confirm_required",
+    "status": 403
+  },
+  {
+    "error": "bad_origin",
+    "status": 403
+  },
+  {
+    "error": "admin_off",
+    "status": 403
+  },
+  {
+    "error": "writes_off",
+    "status": 403
+  },
+  {
+    "error": "read_only",
+    "status": 403
+  },
+  {
+    "error": "at_computer",
+    "status": 403
+  },
+  {
+    "error": "not_found",
+    "status": 404
+  },
+  {
+    "error": "no_such_process",
+    "status": 404
+  },
+  {
+    "error": "no_such_action",
+    "status": 404
+  },
+  {
+    "error": "no_such_dashboard",
+    "status": 404
+  },
+  {
+    "error": "no_such_widget",
+    "status": 404
+  },
+  {
+    "error": "no_such_stream",
+    "status": 404
+  },
+  {
+    "error": "no_art",
+    "status": 404
+  },
+  {
+    "error": "process_changed",
+    "status": 409
+  },
+  {
+    "error": "changed_on_disk",
+    "status": 409
+  },
+  {
+    "error": "bad_settings",
+    "status": 422
+  },
+  {
+    "error": "storage",
+    "status": 500
+  },
+  {
+    "error": "failed",
+    "status": 502
+  }
+]

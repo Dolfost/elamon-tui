@@ -1,0 +1,86 @@
+{
+  "bad_settings": {
+    "status": 422,
+    "body": {
+      "error": "bad_settings",
+      "mistakes": [
+        {
+          "file": "elamond.d/mine.toml",
+          "line": 3,
+          "path": "dashboards.mine.widgets[0].span",
+          "message": "should be an integer from 1 to 4, not 9"
+        }
+      ]
+    }
+  },
+  "saved": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "hash": "5823969c3c3dacdf",
+      "backup": null,
+      "generation": 1
+    }
+  },
+  "changed_on_disk": {
+    "status": 409,
+    "body": {
+      "error": "changed_on_disk",
+      "hash": "5823969c3c3dacdf"
+    }
+  },
+  "saved_over": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "hash": "5f14ce8f4f298a25",
+      "backup": "1763550200456",
+      "generation": 2
+    }
+  },
+  "bad_name": {
+    "status": 400,
+    "body": {
+      "error": "bad_name"
+    }
+  },
+  "read_only": {
+    "status": 403,
+    "body": {
+      "error": "read_only",
+      "message": "set in Nix: change it in your NixOS or Home Manager configuration"
+    }
+  },
+  "writes_off": {
+    "status": 403,
+    "body": {
+      "error": "writes_off",
+      "message": "held_off"
+    }
+  },
+  "writes_off_control": {
+    "status": 403,
+    "body": {
+      "error": "writes_off",
+      "message": "control"
+    }
+  },
+  "not_allowed": {
+    "status": 403,
+    "body": {
+      "error": "not_allowed"
+    }
+  },
+  "admin_off": {
+    "status": 403,
+    "body": {
+      "error": "admin_off"
+    }
+  },
+  "at_computer": {
+    "status": 403,
+    "body": {
+      "error": "at_computer"
+    }
+  }
+}

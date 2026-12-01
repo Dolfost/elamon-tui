@@ -1,0 +1,45 @@
+{
+  "broken": {
+    "request": {
+      "name": "elamond.d/mine.toml",
+      "text": "[dashboards.mine]\ntitle = \"Mine\"\nwidgets = [{ type = \"gauge\", value = \"cpu.usage\", span = 9 }]\n"
+    },
+    "response": {
+      "sound": false,
+      "mistakes": [
+        {
+          "file": "elamond.d/mine.toml",
+          "line": 3,
+          "path": "dashboards.mine.widgets[0].span",
+          "message": "should be an integer from 1 to 4, not 9"
+        }
+      ],
+      "warnings": [],
+      "diff": [
+        "@@ -0,0 +1,3 @@",
+        "+[dashboards.mine]",
+        "+title = \"Mine\"",
+        "+widgets = [{ type = \"gauge\", value = \"cpu.usage\", span = 9 }]"
+      ]
+    }
+  },
+  "sound": {
+    "request": {
+      "name": "elamond.d/mine.toml",
+      "text": "[dashboards.mine]\ntitle = \"Mine\"\nwidgets = [{ type = \"text\", text = \"Hello\" }]\n[profiles.default]\ndashboards = [\"overview\", \"mine\"]\n"
+    },
+    "response": {
+      "sound": true,
+      "mistakes": [],
+      "warnings": [],
+      "diff": [
+        "@@ -0,0 +1,5 @@",
+        "+[dashboards.mine]",
+        "+title = \"Mine\"",
+        "+widgets = [{ type = \"text\", text = \"Hello\" }]",
+        "+[profiles.default]",
+        "+dashboards = [\"overview\", \"mine\"]"
+      ]
+    }
+  }
+}

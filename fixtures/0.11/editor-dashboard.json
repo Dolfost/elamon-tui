@@ -1,0 +1,66 @@
+{
+  "request": {
+    "id": "mine",
+    "dashboard": {
+      "title": "Mine",
+      "icon": "gauge",
+      "widgets": [
+        {
+          "type": "gauge",
+          "label": "CPU",
+          "value": "cpu.usage",
+          "max": 100,
+          "span": 2
+        },
+        {
+          "type": "button",
+          "label": "Echo",
+          "action": "echo",
+          "params": {
+            "word": "hi"
+          }
+        },
+        {
+          "type": "graph",
+          "label": "Memory",
+          "values": [
+            "mem.percent"
+          ]
+        }
+      ]
+    },
+    "base": null
+  },
+  "file": "# Written by Elamon's dashboard editor (the web page and the app): dashboards, and the tabs,\n# header and Android dashboards of profiles. A change by hand here is kept: elamond rewrites only\n# the tables it is asked to. Read after the other drop-ins whose names sort before this one's.\n\n[dashboards.mine]\ntitle = \"Mine\"\nicon = \"gauge\"\n\n[[dashboards.mine.widgets]]\ntype = \"gauge\"\nlabel = \"CPU\"\nvalue = \"cpu.usage\"\nmax = 100\nspan = 2\n\n[[dashboards.mine.widgets]]\ntype = \"button\"\nlabel = \"Echo\"\naction = \"echo\"\nparams = { word = \"hi\" }\n\n[[dashboards.mine.widgets]]\ntype = \"graph\"\nlabel = \"Memory\"\nvalues = [\"mem.percent\"]\n",
+  "response": {
+    "ok": true,
+    "hash": "c4b93118a3d32998",
+    "backup": null,
+    "generation": 1
+  },
+  "a_command": {
+    "request": {
+      "id": "mine",
+      "dashboard": {
+        "title": "Mine",
+        "command": [
+          "sh",
+          "-c",
+          "true"
+        ]
+      },
+      "base": "…"
+    },
+    "response": {
+      "error": "bad_settings",
+      "mistakes": [
+        {
+          "file": "elamond.d/zz-editor.toml",
+          "line": null,
+          "path": "dashboards.mine.command",
+          "message": "a dashboard has no key command (title, icon, role, for_each, widgets)"
+        }
+      ]
+    }
+  }
+}
