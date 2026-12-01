@@ -62,7 +62,7 @@ Nothing of Elamon changes for it, and it is not part of Elamon.
     nix run github:Dolfost/elamon-tui
 
 ```nix
-inputs.elamon-tui.url = "github:Dolfost/elamon-tui";
+inputs.elamon-tui.url = "github:Dolfost/elamon-tui/stable";   # the latest release; without /stable, main
 
 # Home Manager (the same option on NixOS, with nixosModules.default):
 imports = [ inputs.elamon-tui.homeManagerModules.default ];
@@ -199,7 +199,8 @@ of the protocol, which the tests decode and draw. `cargo run --example gallery` 
 formats alone. `PLAN.md` is how it is laid out.
 
 A release: set `version` in Cargo.toml, commit, then `git tag v<version> && git push --tags`. The
-Release workflow builds the binaries, publishes them and points the Homebrew formula at the tag.
+Release workflow builds the binaries, publishes them, moves the `stable` branch to the tag and points
+the Homebrew formula at it.
 `nix flake check` builds the package and runs the tests, clippy and the formatting check, as CI does.
 
 ## License

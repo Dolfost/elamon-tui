@@ -78,6 +78,17 @@ jobs:
           sha256sum elamon-tui-*.tar.gz > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "elamon-tui ${{ needs.version.outputs.version }}" --generate-notes --verify-tag elamon-tui-*.tar.gz SHA256SUMS
 
+  # `stable` follows the releases: a flake input `github:Dolfost/elamon-tui/stable` gets each one
+  # with `nix flake update`. Fast-forwarded only, so an older tag pushed late never moves it back.
+  stable:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git push origin "$GITHUB_SHA:refs/heads/stable"
+
   # The formula builds from the tag's source: its address and checksum are written once the tag is out.
   formula:
     needs: [version, release]
