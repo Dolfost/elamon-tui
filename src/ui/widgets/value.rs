@@ -8,7 +8,7 @@ use ratatui::{
 };
 use unicode_width::UnicodeWidthStr;
 
-use super::common::{DASH, LOADING, accent, caption, card_head, compact, figure, head_rest, put, state_color};
+use super::common::{DASH, LOADING, accent, caption, card_head, compact, figure, figure_under, head_rest, put, reading_line, state_color};
 use super::{Cmd, Cx, Outcome, View};
 use crate::app::hist::Hist;
 use crate::arrange::Density;
@@ -34,11 +34,12 @@ const SPARK_ROWS: u16 = 2;
 const SPARK_ROWS_ROOMY: u16 = 3;
 
 impl View for Value {
-	fn height(&self, cx: &Cx, _width: u16) -> u16 {
+	fn height(&self, cx: &Cx, width: u16) -> u16 {
 		let cap = u16::from(cx.widget.has_caption());
-		// Compact, one line: its label, its figure, its spark; the caption under it.
+		// Compact, one line: its label, its figure, its spark; the caption under it. On a tile too
+		// narrow for the label and the figure, the figure on a row of its own.
 		if compact(cx) {
-			return 1 + cap;
+			return 1 + u16::from(figure_under(cx, width, 0)) + cap;
 		}
 		let spark = if cx.density == Density::Roomy {
 			SPARK_ROWS_ROOMY
@@ -49,8 +50,11 @@ impl View for Value {
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
-		let (inner, head) = card_head(cx, area, buf, focused, None, 1 + figure(cx).width() as u16);
+		let under = figure_under(cx, area.width, 0);
+		let keep = if under { 0 } else { 1 + figure(cx).width() as u16 };
+		let (inner, head) = card_head(cx, area, buf, focused, None, keep);
 		if compact(cx) {
+			let (head, inner) = reading_line(inner, head, under);
 			let used = put_figure(buf, head.x, head.y, head.width, cx, cx.theme.text);
 			// The spark over the rule: where it has no points yet, the rule.
 			let rest = head_rest(buf, head, used);

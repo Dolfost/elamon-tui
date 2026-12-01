@@ -53,9 +53,9 @@ impl Columns {
 		match self {
 			Columns::Auto => "Auto",
 			Columns::One => "1",
-			Columns::Two => "2 where they fit",
-			Columns::Four => "4 where they fit",
-			Columns::Eight => "8 where they fit",
+			Columns::Two => "2",
+			Columns::Four => "4",
+			Columns::Eight => "8: wide cards in pairs",
 		}
 	}
 }

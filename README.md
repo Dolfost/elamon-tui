@@ -175,8 +175,8 @@ search being typed, never into a question.
 closes it, and the dashboard behind is laid out anew as they change.
 
 - **Columns**: Auto (4; 8 from 200 cells wide; 2 under 80, 1 under 40), or 1, 2, 4 or 8. A count
-  needs each column 20 cells wide at least; on a narrower terminal there are half as many, as Auto
-  would have.
+  needs each column 10 cells wide at least (8 from 80 cells); narrower, there are half as many. A
+  card's width counts in quarters of 4 columns, so a full-width card is half a row on 8.
 - **Density**: Normal; Compact, where a card is a title line over what it shows, without a box,
   and a reading (a value, a ring, a meter, a status) is one line: its label, its figure, its spark
   or its bar, the caption under it; buttons, switches, choices and sliders are rows, as in a

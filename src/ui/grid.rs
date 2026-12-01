@@ -20,9 +20,9 @@ pub const ONE_COLUMN: u16 = 40;
 pub const WIDE: u16 = 200;
 /// Cells between two widgets of a row.
 pub const GAP: u16 = 1;
-/// The least a column is wide (cells) for a count picked in the Layout menu: a quarter of 80, as
-/// Auto has it. Narrower, the grid has half as many columns, as Auto would.
-pub const COLUMN_MIN: u16 = NARROW / COLUMNS;
+/// The least a column is wide (cells) for a count picked in the Layout menu: half of what Auto
+/// gives one, since the count was asked for. Narrower, the grid has half as many columns.
+pub const COLUMN_MIN: u16 = NARROW / COLUMNS / 2;
 
 /// The columns for a grid `width` cells wide.
 pub fn columns(width: u16) -> u16 {
@@ -153,21 +153,21 @@ mod tests {
 		for w in [10, 39, 40, 79, 80, 120, 199, 200, 300] {
 			assert_eq!(columns_for(w, Columns::Auto), columns(w), "{w}");
 		}
-		// A count where each column is 20 cells at least; narrower, half as many, as Auto would.
+		// A count where each column is 10 cells at least; narrower, half as many.
 		assert_eq!(columns_for(300, Columns::One), 1);
 		assert_eq!(columns_for(10, Columns::One), 1);
 		assert_eq!(columns_for(120, Columns::Two), 2);
-		assert_eq!(columns_for(40, Columns::Two), 2);
-		assert_eq!(columns_for(39, Columns::Two), 1);
+		assert_eq!(columns_for(20, Columns::Two), 2);
+		assert_eq!(columns_for(19, Columns::Two), 1);
 		assert_eq!(columns_for(250, Columns::Four), 4, "never more than picked");
-		assert_eq!(columns_for(80, Columns::Four), 4);
-		assert_eq!(columns_for(79, Columns::Four), 2);
-		assert_eq!(columns_for(39, Columns::Four), 1);
-		assert_eq!(columns_for(160, Columns::Eight), 8, "8 before Auto's 200");
-		assert_eq!(columns_for(159, Columns::Eight), 4);
-		assert_eq!(columns_for(120, Columns::Eight), 4);
-		assert_eq!(columns_for(70, Columns::Eight), 2);
-		assert_eq!(columns_for(20, Columns::Eight), 1);
+		assert_eq!(columns_for(40, Columns::Four), 4);
+		assert_eq!(columns_for(39, Columns::Four), 2);
+		assert_eq!(columns_for(19, Columns::Four), 1);
+		assert_eq!(columns_for(80, Columns::Eight), 8, "8 before Auto's 200");
+		assert_eq!(columns_for(79, Columns::Eight), 4);
+		assert_eq!(columns_for(120, Columns::Eight), 8);
+		assert_eq!(columns_for(39, Columns::Eight), 2);
+		assert_eq!(columns_for(19, Columns::Eight), 1);
 		assert_eq!(columns_for(0, Columns::Eight), 1);
 		// Every pick at every width: a count of the grid's, each at least its least where more than one.
 		for pick in Columns::ALL {

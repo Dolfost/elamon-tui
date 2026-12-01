@@ -3,7 +3,7 @@
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::{buffer::Buffer, layout::Rect, style::Modifier};
 
-use super::common::{caption, card_head, compact, figure, head_rest, put, wrap};
+use super::common::{caption, card_head, compact, figure, figure_under, head_rest, put, reading_line, wrap};
 use super::value::{figure_parts, put_parts, state_style};
 use super::{Cmd, Cx, Outcome, View};
 use crate::proto::Widget;
@@ -32,7 +32,7 @@ impl View for Status {
 	fn height(&self, cx: &Cx, width: u16) -> u16 {
 		// Compact, one line: its label and its word; the caption on a row under it.
 		if compact(cx) {
-			return 1 + u16::from(cx.widget.has_caption());
+			return 1 + u16::from(figure_under(cx, width, 2)) + u16::from(cx.widget.has_caption());
 		}
 		// A caption that holds values may be long: it wraps to two rows on a narrow tile.
 		let cap = match caption(cx) {
@@ -43,8 +43,11 @@ impl View for Status {
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
-		let (inner, head) = card_head(cx, area, buf, focused, None, 3 + figure(cx).width() as u16);
+		let under = figure_under(cx, area.width, 2);
+		let keep = if under { 0 } else { 3 + figure(cx).width() as u16 };
+		let (inner, head) = card_head(cx, area, buf, focused, None, keep);
 		if compact(cx) {
+			let (head, inner) = reading_line(inner, head, under);
 			let used = self.word(cx, buf, head.x, head.y, head.width);
 			head_rest(buf, head, used);
 			if let Some(c) = caption(cx)

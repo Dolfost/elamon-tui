@@ -6,7 +6,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::{buffer::Buffer, layout::Rect, style::Modifier};
 use unicode_width::UnicodeWidthStr;
 
-use super::common::{accent, caption, card_head, compact, figure, fraction, put, state_color, wrap};
+use super::common::{accent, caption, card_head, compact, figure, figure_under, fraction, put, reading_line, state_color, wrap};
 use super::value::{figure_parts, put_parts, state_style};
 use super::{Cmd, Cx, Outcome, View};
 use crate::arrange::Density;
@@ -88,14 +88,17 @@ fn under_rows(cx: &Cx, inner_w: u16) -> u16 {
 impl View for Gauge {
 	fn height(&self, cx: &Cx, width: u16) -> u16 {
 		if compact(cx) {
-			return 1 + u16::from(cx.widget.has_caption());
+			return 1 + u16::from(figure_under(cx, width, 0)) + u16::from(cx.widget.has_caption());
 		}
 		2 + ring_rows(cx) + under_rows(cx, width.saturating_sub(2))
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
-		let (inner, head) = card_head(cx, area, buf, focused, None, super::meter::keep(cx));
+		let under = figure_under(cx, area.width, 0);
+		let keep = if under { 0 } else { super::meter::keep(cx) };
+		let (inner, head) = card_head(cx, area, buf, focused, None, keep);
 		if compact(cx) {
+			let (head, inner) = reading_line(inner, head, under);
 			super::meter::compact_reading(cx, buf, inner, head);
 			return;
 		}

@@ -1,7 +1,8 @@
 == ui.json home 40x20
  ▣ CPU 13% ▋···· ›   ▤ Memo… 7.45 GiB ─
  56°C · 3.10 GHz     7.45 GiB of 14.9 …
- ℃ Temperat… 56°C    ▮ Batt… ▲ On batt…
+ ℃ Temperature ───   ▮ Battery ────────
+ 56°C            ▄   ▲ On battery
  ◍ Network ● 1.47…   ▦ Some GPU 33% ───
 
                  ⢀
@@ -107,8 +108,9 @@
                                                                                                      ▶ Some player 50%
                                                                                                      ♪ Volume ███████████████████████████████████████████████████████████████▊····················· 75%
 == 0.7/ui-ups.json ups.eco 40x20
- ⏻ Stat… ▲ On bat…   ▮ Battery 87% ███▌
- 12 min              1 h 30 min
+ ⏻ Status ────────   ▮ Battery 87% ███▌
+ ▲ On battery
+ 12 min
  ⏻ Power ───────────────────── ‹ 24 h ›
  ····························█████·███▒
  14 Nov             12:00
@@ -187,8 +189,8 @@
  ⏻ ▾ Switches ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   Charge limit ███████████████████████████████████████████████████████████████████████████████  100%
   AC outlets, group 1    ● Turn on AC outlets, …   AC outlets, group 2     ○ Turn off AC outlets,…
 == 0.8/ui-sources.json sources 40x20
- ◍ App ● Running ─   ℃ Ther… 45000 m°C
- 2.4.1 · 3 queued
+ ◍ App ● Running ─   ℃ Thermal zone ───
+ 2.4.1 · 3 queued    45000 m°C
  ▥ Files backed up 1204 ───────────────
  ◷ Backup and app ─────────────────────
  Last backup           2023-11-14 21:13

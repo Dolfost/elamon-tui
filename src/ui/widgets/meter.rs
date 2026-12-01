@@ -4,7 +4,7 @@
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::{buffer::Buffer, layout::Rect};
 
-use super::common::{accent, caption, card_head, compact, figure, fraction, head_rest, put, state_color};
+use super::common::{accent, caption, card_head, compact, figure, figure_under, fraction, head_rest, put, reading_line, state_color};
 use super::value::put_figure;
 use super::{Cmd, Cx, Outcome, View};
 use crate::draw;
@@ -45,17 +45,19 @@ pub(super) fn compact_reading(cx: &Cx, buf: &mut Buffer, inner: Rect, head: Rect
 }
 
 impl View for Meter {
-	fn height(&self, cx: &Cx, _width: u16) -> u16 {
+	fn height(&self, cx: &Cx, width: u16) -> u16 {
 		let cap = u16::from(cx.widget.has_caption());
 		if compact(cx) {
-			return 1 + cap;
+			return 1 + u16::from(figure_under(cx, width, 0)) + cap;
 		}
 		2 + 2 + cap
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
-		let (inner, head) = card_head(cx, area, buf, focused, None, keep(cx));
+		let under = figure_under(cx, area.width, 0);
+		let (inner, head) = card_head(cx, area, buf, focused, None, if under { 0 } else { keep(cx) });
 		if compact(cx) {
+			let (head, inner) = reading_line(inner, head, under);
 			compact_reading(cx, buf, inner, head);
 			return;
 		}

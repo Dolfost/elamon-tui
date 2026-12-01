@@ -318,6 +318,28 @@ pub fn head_room(cx: &Cx, width: u16, title: Option<&str>) -> u16 {
 	width.saturating_sub(1 + mark + chip)
 }
 
+/// Compact: whether a reading's figure (and `extra` cells with it: a status's dot) has a row of
+/// its own under the title line of a card `width` wide: where the whole label and it don't both
+/// fit on that line, as on a narrow tile. A name cut to a letter says nothing, nor a figure cut.
+pub fn figure_under(cx: &Cx, width: u16, extra: u16) -> bool {
+	compact(cx) && head_room(cx, width, None) < figure(cx).width() as u16 + extra
+}
+
+/// Compact: where a reading goes and the rows left under it: the title line's room `head`, or
+/// `under`, the first row of `inner` between its cells of air.
+pub fn reading_line(inner: Rect, head: Rect, under: bool) -> (Rect, Rect) {
+	if !under {
+		return (head, inner);
+	}
+	if inner.height == 0 {
+		return (Rect::new(inner.x, inner.y, 0, 0), inner);
+	}
+	(
+		Rect::new(inner.x + 1, inner.y, inner.width.saturating_sub(2), 1),
+		Rect::new(inner.x, inner.y + 1, inner.width, inner.height - 1),
+	)
+}
+
 /// The cell of a card's icon (where a widget may put another).
 pub fn icon_at(cx: &Cx, area: Rect) -> (u16, u16) {
 	(area.x + if compact(cx) { 1 } else { 2 }, area.y)
