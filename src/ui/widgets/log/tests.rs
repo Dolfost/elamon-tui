@@ -71,6 +71,7 @@ impl Env {
 			now: self.now,
 			t: self.now,
 			viewport: self.viewport,
+			layout: crate::arrange::Layout::default(),
 		}
 	}
 }

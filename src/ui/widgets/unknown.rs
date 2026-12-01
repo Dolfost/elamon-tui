@@ -2,7 +2,7 @@
 //! types the client lists, so this is a service newer than this client.
 use ratatui::{buffer::Buffer, layout::Rect, style::Style};
 
-use super::common::{card, put, wrap};
+use super::common::{Frame, card, put, wrap};
 use super::{Cx, View};
 use crate::proto::Widget;
 
@@ -19,8 +19,9 @@ impl Unknown {
 }
 
 impl View for Unknown {
-	fn height(&self, _cx: &Cx, width: u16) -> u16 {
-		2 + wrap(&self.says, width.saturating_sub(4), 4).len() as u16
+	fn height(&self, cx: &Cx, width: u16) -> u16 {
+		let f = Frame::of(cx);
+		f.rows() + wrap(&self.says, width.saturating_sub(f.cols()), 4).len() as u16
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {

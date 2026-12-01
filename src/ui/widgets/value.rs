@@ -8,9 +8,10 @@ use ratatui::{
 };
 use unicode_width::UnicodeWidthStr;
 
-use super::common::{DASH, LOADING, accent, caption, card, put, state_color};
+use super::common::{DASH, LOADING, accent, caption, card_head, compact, figure, head_rest, put, state_color};
 use super::{Cmd, Cx, Outcome, View};
 use crate::app::hist::Hist;
+use crate::arrange::Density;
 use crate::draw::{self, Series};
 use crate::format;
 use crate::proto::{State, Widget};
@@ -30,14 +31,44 @@ impl Value {
 
 /// The least rows a spark gets; it takes the rows a taller row of the grid leaves over.
 const SPARK_ROWS: u16 = 2;
+const SPARK_ROWS_ROOMY: u16 = 3;
 
 impl View for Value {
 	fn height(&self, cx: &Cx, _width: u16) -> u16 {
-		2 + 1 + if self.spark { SPARK_ROWS } else { 0 } + u16::from(cx.widget.has_caption())
+		let cap = u16::from(cx.widget.has_caption());
+		// Compact, one line: its label, its figure, its spark; the caption under it.
+		if compact(cx) {
+			return 1 + cap;
+		}
+		let spark = if cx.density == Density::Roomy {
+			SPARK_ROWS_ROOMY
+		} else {
+			SPARK_ROWS
+		};
+		2 + 1 + if self.spark { spark } else { 0 } + cap
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
-		let inner = card(cx, area, buf, focused, None);
+		let (inner, head) = card_head(cx, area, buf, focused, None, 1 + figure(cx).width() as u16);
+		if compact(cx) {
+			let used = put_figure(buf, head.x, head.y, head.width, cx, cx.theme.text);
+			// The spark over the rule: where it has no points yet, the rule.
+			let rest = head_rest(buf, head, used);
+			if self.spark
+				&& let Some(h) = cx.hist
+				&& rest.width >= 3
+			{
+				let (values, scale) = spark(cx, h, rest.width);
+				draw::spark_in(rest, buf, &values, state_color(cx, accent(cx)), scale);
+			}
+			if let Some(c) = caption(cx)
+				&& inner.height > 0
+				&& inner.width > 2
+			{
+				put(buf, inner.x + 1, inner.y, &c, inner.width - 2, cx.theme.dim_style());
+			}
+			return;
+		}
 		if inner.height == 0 || inner.width < 3 {
 			return;
 		}

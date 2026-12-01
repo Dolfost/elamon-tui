@@ -2,6 +2,7 @@
 //! forgetting one, JSON for scripts, and opening one in the terminal (app::run).
 mod actions;
 mod app;
+mod arrange;
 mod draw;
 mod format;
 mod net;

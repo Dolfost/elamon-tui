@@ -13,10 +13,10 @@ Nothing of Elamon changes for it, and it is not part of Elamon.
  NixOS 26.05 (Yarara)   ● Up 3 d 21 h   ● On AC power
   1 Overview   2 Processes   3 Sensors   4 Control
 ╭ ▣ CPU ───────────────────────────────────── › ╮ ╭ ▤ Memory ─────────────────────────────────── › ╮
-│  ⣠⡶⠛⠛⠛⢶⣄   43°C · 1.40 GHz                    │ │  ⣠⡶⠛⠛⠛⢶⣄   11.0 GiB of 31.0 GiB                │
-│ ⣼⠋     ⠙⣧                                     │ │ ⣼⠋     ⠙⣧                                      │
+│  ⢀⣤⠶⠶⠶⣤⡀   43°C · 1.40 GHz                    │ │  ⢀⣤⠶⠶⠶⣤⡀   11.0 GiB of 31.0 GiB                │
+│ ⣰⠟⠁   ⠈⠻⣆                                     │ │ ⣰⠟⠁   ⠈⠻⣆                                      │
 │ ⣿  1%   ⣿                                     │ │ ⣿  35%  ⣿                                      │
-│ ⠘⢷     ⡾⠃                                     │ │ ⠘⢷     ⡾⠃                                      │
+│ ⠹⣦     ⣴⠏                                     │ │ ⠹⣦     ⣴⠏                                      │
 ╰───────────────────────────────────────────────╯ ╰────────────────────────────────────────────────╯
 ╭ ▦ RTX 5070 Max-Q / ──────────────────────── › ╮ ╭ ▦ Raptor Lake-S UHD Graphics ─────────────── › ╮
 │ Asleep                                        │ │ Idle                                           │
@@ -37,7 +37,7 @@ Nothing of Elamon changes for it, and it is not part of Elamon.
 │                               ⢀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣰⣁⣀⣣⣀⣀⣀⣄⣀⣀ │
 │ enp7s0 · wlan0                                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
- ● Live                                          Tab focus · Enter act · Esc back · ? help · q quit
+ ● Live                               Tab focus · Enter act · Esc back · L layout · ? help · q quit
 ```
 
 *A throwaway `elamond`'s Overview at 100x32 (the interface names changed).*
@@ -143,6 +143,7 @@ and pair again.
 | `PgUp` `PgDn` `Space`, `g` `G` | scroll a screen; to the top, the bottom |
 | `Enter` | act on it: run, open, choose |
 | `Esc`, `Backspace` | back from a page opened over a tab |
+| `L` | the layout: its columns and how dense it is |
 | `Ctrl-R` | connect again now |
 | `q`, `Ctrl-C` | quit |
 
@@ -160,12 +161,31 @@ And of the widget with the focus:
 | `r` `R` | a graph's or a timeline's next range; the one before |
 | `←` `→` (`Shift`: by tenths), `Esc` | a graph or a timeline: read a moment; stop |
 | `f` `F` | a log's least level, up or down |
-| `n` `p` `←` `→` `+` `-` `m` | media: next, previous, seek, volume, mute |
+| `Enter` `↑↓` `Esc` | a choice: open its list, pick; move in it; close it |
+| `Enter` `n` `p` `←` `→` `+` `-` `m` | media: play or pause, next, previous, seek, volume, mute |
 | `←` `→` `+` `-` `Home` `End` | a slider: move it; sent once the keys stop, or with `Enter` |
 
 The mouse: a click focuses and acts (a widget that moved under the pointer a moment before is only
 focused), the wheel scrolls. A key held down runs an action once. Pasted text goes only into a
 search being typed, never into a question.
+
+## Layout
+
+`L` opens the Layout menu, as the page's: `←` `→` change the row's choice, `↑` `↓` the row, `Esc`
+closes it, and the dashboard behind is laid out anew as they change.
+
+- **Columns**: Auto (4; 8 from 200 cells wide; 2 under 80, 1 under 40), or 1, 2, 4 or 8. A count
+  needs each column 20 cells wide at least; on a narrower terminal there are half as many, as Auto
+  would have.
+- **Density**: Normal; Compact, where a card is a title line over what it shows, without a box,
+  and a reading (a value, a ring, a meter, a status) is one line: its label, its figure, its spark
+  or its bar, the caption under it; buttons, switches, choices and sliders are rows, as in a
+  group; graphs and bars are shorter, a list wide enough has its rows side by side; or Roomy, a
+  row between rows of cards and taller graphics.
+
+They are this client's own, not a computer's: kept in `$XDG_STATE_HOME/elamon-tui/layout.json`, only
+what was picked. Reset forgets them. The page's width and space at the edges have no meaning in a
+terminal, which the dashboard always fills.
 
 ## Its files
 
@@ -174,6 +194,7 @@ search being typed, never into a question.
 | `$XDG_CONFIG_HOME/elamon-tui/machines.json` | the paired computers and their tokens (mode 600) |
 | `$XDG_CACHE_HOME/elamon-tui/<id>.ui.json` | each computer's last dashboards |
 | `$XDG_STATE_HOME/elamon-tui/<id>.json` | what was chosen: the tab, folded groups, graphs' ranges |
+| `$XDG_STATE_HOME/elamon-tui/layout.json` | the Layout menu's choices, for every computer |
 
 (`~/.config`, `~/.cache` and `~/.local/state` without the variables.) `forget` removes all of one
 computer's.
@@ -196,7 +217,7 @@ its own). The TUI is then driven in `tmux` (`send-keys`, `capture-pane -p`).
 
 `fixtures/` is a copy of `elamond/fixtures` of the Elamon commit in `fixtures/UPSTREAM`: every shape
 of the protocol, which the tests decode and draw. `cargo run --example gallery` draws the charts and
-formats alone. `PLAN.md` is how it is laid out.
+formats alone (`-- rings` a gauge's ring at every size it is drawn at). `PLAN.md` is how it is laid out.
 
 A release: set `version` in Cargo.toml, commit, then `git tag v<version> && git push --tags`. The
 Release workflow builds the binaries, publishes them, moves the `stable` branch to the tag and points

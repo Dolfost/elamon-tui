@@ -1,13 +1,15 @@
 //! `meter`: the figure, and a bar under it filled from `min` to `max` (the state's, where it
-//! changes), in the level's colour over a dim track; the caption under it.
+//! changes), in the level's colour over a dim track; the caption under it. Compact, one line: its
+//! label, its figure and its bar; the caption under it.
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::{buffer::Buffer, layout::Rect};
 
-use super::common::{accent, caption, card, fraction, put, state_color};
+use super::common::{accent, caption, card_head, compact, figure, fraction, head_rest, put, state_color};
 use super::value::put_figure;
 use super::{Cmd, Cx, Outcome, View};
 use crate::draw;
 use crate::proto::Widget;
+use unicode_width::UnicodeWidthStr;
 
 pub struct Meter;
 
@@ -17,13 +19,46 @@ impl Meter {
 	}
 }
 
+/// The least a bar is wide on a compact title line: narrower, the figure alone.
+pub(super) const HEAD_BAR_LEAST: u16 = 4;
+
+/// Compact, the cells a reading keeps on its title line after its label: its figure and a bar.
+pub(super) fn keep(cx: &Cx) -> u16 {
+	figure(cx).width() as u16 + 1 + HEAD_BAR_LEAST
+}
+
+/// Compact, a reading's figure and its bar on its title line (`head`), the caption on the row
+/// under it (`inner`'s first): for a meter and a gauge.
+pub(super) fn compact_reading(cx: &Cx, buf: &mut Buffer, inner: Rect, head: Rect) {
+	let used = put_figure(buf, head.x, head.y, head.width, cx, cx.theme.text);
+	let rest = head_rest(buf, head, used);
+	if rest.width >= HEAD_BAR_LEAST {
+		let color = state_color(cx, accent(cx));
+		draw::meter(rest, buf, fraction(cx), color, cx.theme.track);
+	}
+	if let Some(c) = caption(cx)
+		&& inner.height > 0
+		&& inner.width > 2
+	{
+		put(buf, inner.x + 1, inner.y, &c, inner.width - 2, cx.theme.dim_style());
+	}
+}
+
 impl View for Meter {
 	fn height(&self, cx: &Cx, _width: u16) -> u16 {
-		2 + 2 + u16::from(cx.widget.has_caption())
+		let cap = u16::from(cx.widget.has_caption());
+		if compact(cx) {
+			return 1 + cap;
+		}
+		2 + 2 + cap
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
-		let inner = card(cx, area, buf, focused, None);
+		let (inner, head) = card_head(cx, area, buf, focused, None, keep(cx));
+		if compact(cx) {
+			compact_reading(cx, buf, inner, head);
+			return;
+		}
 		if inner.height == 0 || inner.width < 3 {
 			return;
 		}
@@ -56,6 +91,7 @@ impl View for Meter {
 mod tests {
 	use super::super::graph::kit::Kit;
 	use super::*;
+	use crate::arrange::Density;
 	use serde_json::json;
 
 	#[test]
@@ -78,5 +114,18 @@ mod tests {
 		let mut kit = Kit::new(json!({"id": "m", "type": "meter", "label": "T", "min": 20, "max": 40}));
 		kit.state(json!({"v": 30.0}));
 		assert_eq!(kit.render(&mut Meter, 14, 4)[2], "│ █████····· │");
+	}
+
+	#[test]
+	fn compact_one_line_and_the_caption_under_it() {
+		let mut kit =
+			Kit::new(json!({"id": "m", "type": "meter", "label": "Battery", "format": "percent", "min": 0, "max": 100, "caption": true}));
+		kit.density = Density::Compact;
+		kit.state(json!({"v": 50.0, "caption": "Charging"}));
+		assert_eq!(Meter.height(&kit.cx(), 24), 2);
+		assert_eq!(
+			kit.render(&mut Meter, 24, 2),
+			[" ◇ Battery 50% ████···· ", " Charging               "]
+		);
 	}
 }

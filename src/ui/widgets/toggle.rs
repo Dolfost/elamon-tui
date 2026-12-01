@@ -12,7 +12,7 @@ use ratatui::{
 };
 use serde_json::Value;
 
-use super::common::{LOADING, accent, caption, card, fill, put, put_right};
+use super::common::{LOADING, accent, caption, card, fill, put, put_right, row_form};
 use super::{Answer, Cmd, Cx, Outcome, View};
 use crate::actions::settle::{Presses, Settle, same, settle_wait, spinner};
 use crate::actions::words;
@@ -145,11 +145,11 @@ impl Toggle {
 impl View for Toggle {
 	fn height(&self, cx: &Cx, _width: u16) -> u16 {
 		// In a group, a row of its own rather than a card.
-		if cx.in_group { 1 } else { 3 }
+		if row_form(cx) { 1 } else { 3 }
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
-		let inner = if cx.in_group {
+		let inner = if row_form(cx) {
 			let row = Rect::new(area.x, area.y, area.width, 1.min(area.height));
 			if focused {
 				fill(buf, row, Style::default().add_modifier(Modifier::REVERSED));
@@ -178,7 +178,7 @@ impl View for Toggle {
 		if pending {
 			sw_style = sw_style.add_modifier(Modifier::ITALIC);
 		}
-		let reverse = cx.in_group && focused;
+		let reverse = row_form(cx) && focused;
 		if reverse {
 			sw_style = sw_style.add_modifier(Modifier::REVERSED);
 		}

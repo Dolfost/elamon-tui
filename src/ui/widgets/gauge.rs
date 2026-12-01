@@ -1,13 +1,15 @@
 //! `gauge`: a ring filled from `min` to `max` (the state's, where it changes), in the level's colour,
 //! the figure inside it (beside it when too long), the caption beside it; on a narrow tile, the
-//! caption under the ring.
+//! caption under the ring. Compact, one line: its label, its figure and a bar for the ring; the
+//! caption under it.
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::{buffer::Buffer, layout::Rect, style::Modifier};
 use unicode_width::UnicodeWidthStr;
 
-use super::common::{accent, caption, card, figure, fraction, put, state_color, wrap};
+use super::common::{accent, caption, card_head, compact, figure, fraction, put, state_color, wrap};
 use super::value::{figure_parts, put_parts, state_style};
 use super::{Cmd, Cx, Outcome, View};
+use crate::arrange::Density;
 use crate::draw;
 use crate::proto::Widget;
 
@@ -19,28 +21,42 @@ impl Gauge {
 	}
 }
 
-/// The ring's size in cells: about round, a cell being twice as tall as wide.
+/// The ring's rows; it is as wide as round at the terminal's cells (9 columns where a cell is
+/// twice as tall as wide, 11 where 2.5). Roomy, a row more.
 const RING_ROWS: u16 = 4;
-const RING_COLS: u16 = 9;
+const RING_ROWS_ROOMY: u16 = 5;
+
+/// The ring's rows at the layout's density.
+fn ring_rows(cx: &Cx) -> u16 {
+	if cx.density == Density::Roomy { RING_ROWS_ROOMY } else { RING_ROWS }
+}
 /// The least room beside the ring for its caption; narrower, the caption goes under it.
 const BESIDE_MIN: u16 = 10;
 /// Rows a caption under the ring wraps to at most.
 const CAPTION_ROWS: usize = 2;
 
+/// The ring's columns at `rows` rows: as wide as it is round on the terminal's cells.
+fn ring_cols(cx: &Cx, rows: u16) -> u16 {
+	draw::ring_width(rows, cx.theme.cell)
+}
+
 /// The ring's rectangle at the top left of `inner` (centred when nothing goes beside it): as tall
 /// as the rows left over the `under` ones (a row of the grid made taller by a neighbour gives it
 /// more), as wide as round, never wider than leaves the caption its room.
-fn ring_rect(inner: Rect, beside: bool, under: u16) -> Rect {
+fn ring_rect(cx: &Cx, inner: Rect, beside: bool, under: u16) -> Rect {
 	let room = if beside {
 		inner.width.saturating_sub(1 + 2 + BESIDE_MIN)
 	} else {
 		inner.width.saturating_sub(2)
 	};
-	let mut rows = inner.height.saturating_sub(under).max(RING_ROWS.min(inner.height));
-	let mut w = rows * 2 + 1;
+	let mut rows = inner.height.saturating_sub(under).max(ring_rows(cx).min(inner.height));
+	let mut w = ring_cols(cx, rows);
 	if w > room {
-		w = room.max(RING_COLS.min(inner.width.saturating_sub(1)));
-		rows = rows.min((w.saturating_sub(1) / 2).max(1));
+		// Narrower: as many rows as a ring that wide is round in.
+		w = room.max(ring_cols(cx, ring_rows(cx)).min(inner.width.saturating_sub(1)));
+		while rows > 1 && ring_cols(cx, rows) > w {
+			rows -= 1;
+		}
 	}
 	let x = if beside {
 		inner.x + 1
@@ -51,14 +67,14 @@ fn ring_rect(inner: Rect, beside: bool, under: u16) -> Rect {
 }
 
 /// Whether the caption and a long figure go beside the ring at `inner_w` columns.
-fn beside(inner_w: u16) -> bool {
-	inner_w >= 1 + RING_COLS + 2 + BESIDE_MIN
+fn beside(cx: &Cx, inner_w: u16) -> bool {
+	inner_w >= 1 + ring_cols(cx, ring_rows(cx)) + 2 + BESIDE_MIN
 }
 
 /// Rows under the ring where nothing goes beside it: the caption, and a figure too long for the
 /// hole (a percentage fits).
 fn under_rows(cx: &Cx, inner_w: u16) -> u16 {
-	if beside(inner_w) {
+	if beside(cx, inner_w) {
 		return 0;
 	}
 	let fig = u16::from(cx.widget.format() != Some("percent"));
@@ -71,20 +87,28 @@ fn under_rows(cx: &Cx, inner_w: u16) -> u16 {
 
 impl View for Gauge {
 	fn height(&self, cx: &Cx, width: u16) -> u16 {
-		2 + RING_ROWS + under_rows(cx, width.saturating_sub(2))
+		if compact(cx) {
+			return 1 + u16::from(cx.widget.has_caption());
+		}
+		2 + ring_rows(cx) + under_rows(cx, width.saturating_sub(2))
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
-		let inner = card(cx, area, buf, focused, None);
+		let (inner, head) = card_head(cx, area, buf, focused, None, super::meter::keep(cx));
+		if compact(cx) {
+			super::meter::compact_reading(cx, buf, inner, head);
+			return;
+		}
 		if inner.height == 0 || inner.width < 3 {
 			return;
 		}
-		let side = beside(inner.width);
-		let ring = ring_rect(inner, side, under_rows(cx, inner.width));
-		draw::ring(ring, buf, fraction(cx), state_color(cx, accent(cx)), cx.theme.track);
+		let side = beside(cx, inner.width);
+		let ring = ring_rect(cx, inner, side, under_rows(cx, inner.width));
+		let aspect = cx.theme.cell;
+		draw::ring(ring, buf, fraction(cx), state_color(cx, accent(cx)), cx.theme.track, aspect);
 		let (num, unit) = figure_parts(cx, cx.st(), cx.widget.format(), cx.widget.unit());
 		let bold = state_style(cx, cx.theme.text).add_modifier(Modifier::BOLD);
-		let hole = draw::ring_inner(ring);
+		let hole = draw::ring_inner(ring, aspect);
 		let whole = figure(cx).width();
 		// With a cell of air on either side, or it reads as part of the ring.
 		let inside = !hole.is_empty() && whole + 2 <= usize::from(hole.width);

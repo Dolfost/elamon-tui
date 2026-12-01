@@ -11,7 +11,7 @@ use ratatui::{
 };
 use serde_json::Value;
 
-use super::common::{DASH, accent, bar, caption, card, fill, put, put_right};
+use super::common::{DASH, accent, bar, caption, card, fill, put, put_right, row_form};
 use super::{Answer, Cmd, Cx, Outcome, View};
 use crate::actions::settle::{Debounce, Settle, same, settle_wait, spinner};
 use crate::actions::words;
@@ -181,14 +181,14 @@ impl Slider {
 
 impl View for Slider {
 	fn height(&self, cx: &Cx, _width: u16) -> u16 {
-		if cx.in_group { 1 } else { 3 + u16::from(cx.widget.has_caption()) }
+		if row_form(cx) { 1 } else { 3 + u16::from(cx.widget.has_caption()) }
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
 		let enabled = Self::blocked(cx).is_none();
 		let color = if enabled { accent(cx) } else { cx.theme.dim };
 		let (text, style, frac) = self.figure(cx, enabled);
-		if cx.in_group {
+		if row_form(cx) {
 			// A row: its label, its bar, its value.
 			let row = Rect::new(area.x, area.y, area.width, 1.min(area.height));
 			if row.height == 0 || row.width < 4 {

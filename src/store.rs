@@ -1,7 +1,8 @@
 //! What this client keeps on disk: the paired computers with their tokens
 //! (`$XDG_CONFIG_HOME/elamon-tui/machines.json`, mode 600), the last `ui` of each computer, to start
 //! at once and to show while offline (`$XDG_CACHE_HOME/elamon-tui/<id>.ui.json`), and per-widget
-//! choices — folded, the range shown, the last tab (`$XDG_STATE_HOME/elamon-tui/<id>.json`).
+//! choices — folded, the range shown, the last tab (`$XDG_STATE_HOME/elamon-tui/<id>.json`), and
+//! this client's own layout (`layout.json` beside them).
 //! Every file is written whole to a temporary one and moved into place.
 use std::fs;
 use std::io::Write;
@@ -224,6 +225,17 @@ pub fn forget(id: &str) {
 
 fn choices_path(id: &str) -> Result<PathBuf> {
 	Ok(state_dir()?.join(format!("{}.json", safe(id))))
+}
+
+/// Where the Layout menu's choices are kept: this client's own, beside each computer's (whose
+/// files are named by their 32-character ids).
+pub fn layout_path() -> Result<PathBuf> {
+	Ok(state_dir()?.join("layout.json"))
+}
+
+/// Writes `bytes` to `path` whole, mode 600.
+pub fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
+	write_whole(path, bytes, 0o600)
 }
 
 /// The choices made in this client for one computer: by widget id, by name (`folded`, `range`),

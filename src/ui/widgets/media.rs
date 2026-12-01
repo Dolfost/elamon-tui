@@ -16,7 +16,7 @@ use ratatui::{
 };
 use serde_json::{Map, Value, json};
 
-use super::common::{LOADING, accent, bar, card, put, put_right};
+use super::common::{Frame, LOADING, accent, bar, card_head, compact, frame_note, put, put_right};
 use super::{ActionEnd, Answer, Cmd, Cx, Outcome, View};
 use crate::actions::settle::{Debounce, Presses, Settle, settle_wait, spinner};
 use crate::actions::words;
@@ -192,13 +192,19 @@ impl View for Media {
 	fn height(&self, cx: &Cx, _width: u16) -> u16 {
 		// A player takes its track, its artist, its place and the players; the volume a row when
 		// it is read. Kept as it is while a track changes.
-		let Some(s) = cx.st() else { return 3 };
-		let player = if s.players().is_empty() { 1 } else { 4 };
-		2 + player + u16::from(s.volume().is_some())
+		// Compact, the track and who by on one row.
+		let f = Frame::of(cx);
+		let Some(s) = cx.st() else { return f.rows() + 1 };
+		let player = match (s.players().is_empty(), compact(cx)) {
+			(true, _) => 1,
+			(false, true) => 3,
+			(false, false) => 4,
+		};
+		f.rows() + player + u16::from(s.volume().is_some())
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
-		let inner = card(cx, area, buf, focused, None);
+		let (inner, head) = card_head(cx, area, buf, focused, None, 0);
 		if inner.height == 0 || inner.width < 4 {
 			return;
 		}
@@ -230,15 +236,20 @@ impl View for Media {
 						"Unknown track".into()
 					}
 				});
-				put(buf, x, y, &format!("{mark} {title}"), w, text.add_modifier(Modifier::BOLD));
-				y += 1;
+				let used = put(buf, x, y, &format!("{mark} {title}"), w, text.add_modifier(Modifier::BOLD));
 				let by: Vec<String> = [p.artist.as_deref(), p.album.as_deref()]
 					.into_iter()
 					.flatten()
 					.map(words::clean)
 					.filter(|t| !t.is_empty())
 					.collect();
-				put(buf, x + 2, y, &by.join(" · "), w.saturating_sub(2), dim);
+				// Compact, who by after the track, on its row.
+				if !compact(cx) {
+					y += 1;
+					put(buf, x + 2, y, &by.join(" · "), w.saturating_sub(2), dim);
+				} else if !by.is_empty() {
+					put(buf, x + used, y, &format!(" — {}", by.join(" · ")), w.saturating_sub(used), dim);
+				}
 				y += 1;
 				match p.length.filter(|l| *l > 0.0) {
 					Some(len) => {
@@ -323,20 +334,14 @@ impl View for Media {
 			}
 		}
 		if focused && inner.width > 20 {
-			// The keys, in the bottom border, as far as they fit.
+			// The keys, in the bottom border (compact, at the right of the title), as far as they fit.
 			let keys = if cx.control_on {
 				" ⏎ play/pause · n p · ←→ seek · +- vol · m mute "
 			} else {
 				" control off "
 			};
-			put_right(
-				buf,
-				area.right().saturating_sub(2),
-				area.bottom().saturating_sub(1),
-				keys,
-				inner.width.saturating_sub(2),
-				Style::default().fg(cx.theme.focus),
-			);
+			let room = if compact(cx) { head.width } else { inner.width.saturating_sub(2) };
+			frame_note(cx, area, buf, keys, room, Style::default().fg(cx.theme.focus));
 		}
 	}
 

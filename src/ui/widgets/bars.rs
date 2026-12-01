@@ -9,9 +9,10 @@ use ratatui::{
 };
 use unicode_width::UnicodeWidthStr;
 
-use super::common::{DASH, LOADING, accent, caption, card, put};
+use super::common::{DASH, Frame, LOADING, accent, caption, card, compact, put};
 use super::value::level_style;
 use super::{Cmd, Cx, Outcome, View};
+use crate::arrange::Density;
 use crate::draw;
 use crate::format;
 use crate::proto::Widget;
@@ -24,7 +25,16 @@ impl Bars {
 	}
 }
 
+/// The bars' rows: 4; 2 compact, 5 roomy.
 const BAR_ROWS: u16 = 4;
+
+fn bar_rows(cx: &Cx) -> u16 {
+	match cx.density {
+		Density::Compact => 2,
+		Density::Normal => BAR_ROWS,
+		Density::Roomy => BAR_ROWS + 1,
+	}
+}
 
 /// Each bar's columns, from and to, across `width` (as `draw::bars` shares it: a column apart
 /// where each can have two); none when there are more bars than columns.
@@ -96,9 +106,11 @@ fn cells(cx: &Cx, width: u16) -> Cells {
 
 impl View for Bars {
 	fn height(&self, cx: &Cx, width: u16) -> u16 {
-		// The labels where they fit; the figures, or the summary in their place.
-		let c = cells(cx, width.saturating_sub(4));
-		2 + BAR_ROWS + u16::from(c.labels.is_some()) + 1 + u16::from(cx.widget.has_caption())
+		// The labels where they fit (not compact); the figures, or the summary in their place.
+		let f = Frame::of(cx);
+		let c = cells(cx, width.saturating_sub(f.cols()));
+		let labels = c.labels.is_some() && !compact(cx);
+		f.rows() + bar_rows(cx) + u16::from(labels) + 1 + u16::from(cx.widget.has_caption())
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
@@ -124,7 +136,7 @@ impl View for Bars {
 				((v.unwrap_or(0.0) / max).clamp(0.0, 1.0), style.fg.unwrap_or(accent(cx)))
 			})
 			.collect();
-		let rows = BAR_ROWS.min(inner.height);
+		let rows = bar_rows(cx).min(inner.height);
 		let places = places(values.len(), w);
 		match &places {
 			Some(places) => {
@@ -144,7 +156,7 @@ impl View for Bars {
 				put(buf, x + a + left as u16, y, text, w.saturating_sub(a), style);
 			}
 		};
-		if let Some(labels) = &c.labels
+		if let Some(labels) = c.labels.as_ref().filter(|_| !compact(cx))
 			&& y < inner.bottom()
 		{
 			for (i, l) in labels.iter().enumerate() {

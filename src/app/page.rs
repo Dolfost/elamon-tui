@@ -8,6 +8,7 @@ use ratatui::{buffer::Buffer, layout::Rect};
 use serde_json::Value;
 
 use super::hist::Hist;
+use crate::arrange::{Density, Layout};
 use crate::format;
 use crate::proto::{Data, LogFilter, Ui, Widget};
 use crate::store::Choices;
@@ -30,6 +31,8 @@ pub struct World<'a> {
 	pub now: i64,
 	pub t: i64,
 	pub viewport: u16,
+	/// The Layout menu's choices.
+	pub layout: Layout,
 }
 
 impl<'a> World<'a> {
@@ -52,6 +55,7 @@ impl<'a> World<'a> {
 			choices: self.choices,
 			sort_asked: self.sort_asked.get(&w.id).map(String::as_str),
 			log_asked: self.log_asked.get(&w.id),
+			density: self.layout.density,
 		}
 	}
 }
@@ -175,9 +179,14 @@ fn lay(
 		.filter(|&i| node_height(&nodes[i], world, in_group, area.width, cols) > 0)
 		.collect();
 	let spans: Vec<u16> = visible.iter().map(|&i| nodes[i].widget.span as u16).collect();
+	// Roomy, the dashboard's rows have a row of space between them, its widgets two cells.
+	let roomy = !in_group && world.layout.density == Density::Roomy;
 	let mut y = area.y;
-	for line in grid::place(&spans, cols) {
-		let widths = grid::widths(&line, area.width);
+	for (n, line) in grid::place(&spans, cols).into_iter().enumerate() {
+		if roomy && n > 0 {
+			y += 1;
+		}
+		let widths = grid::widths_gap(&line, area.width, if roomy { 2 } else { grid::GAP });
 		let row_h = line
 			.cells
 			.iter()
@@ -246,7 +255,7 @@ impl Page {
 			world,
 			false,
 			Rect::new(0, 0, width, 0),
-			grid::columns(width),
+			grid::columns_for(width, world.layout.columns),
 			&mut Vec::new(),
 			&mut Vec::new(),
 			&mut out,
@@ -646,6 +655,7 @@ mod tests {
 			now: 0,
 			t: 0,
 			viewport: 30,
+			layout: Layout::default(),
 		}
 	}
 
@@ -654,8 +664,9 @@ mod tests {
 		let ui = fixture_ui();
 		let theme = Theme::detect();
 		let (states, hists, choices, sort, log) = (HashMap::new(), HashMap::new(), Choices::none(), BTreeMap::new(), BTreeMap::new());
-		let w = world(&ui, &theme, &states, &hists, &choices, &sort, &log);
-		for d in &ui.dashboards {
+		let mut w = world(&ui, &theme, &states, &hists, &choices, &sort, &log);
+		for (d, density) in ui.dashboards.iter().flat_map(|d| Density::ALL.map(|x| (d, x))) {
+			w.layout.density = density;
 			for width in [20u16, 70, 120, 220] {
 				let mut page = Page::new(&ui, &d.id);
 				let area = Rect::new(0, 0, width, 30);
@@ -759,6 +770,17 @@ mod tests {
 
 	#[test]
 	fn every_dashboard_survives_tiny_sizes_odd_states_and_keys() {
+		for density in Density::ALL {
+			survives(Layout {
+				density,
+				..Layout::default()
+			});
+		}
+	}
+
+	/// Every fixture dashboard at `layout`, at tiny sizes and usual ones, with odd states, every key
+	/// on every widget, clicks and the wheel all over: nothing panics.
+	fn survives(layout: Layout) {
 		let uis = [
 			"ui-default.json",
 			"ui.json",
@@ -829,6 +851,7 @@ mod tests {
 					let mut page = Page::new(&ui, &d.id);
 					for (w, h) in sizes {
 						let mut world = world(&ui, &theme, states, &hists, &choices, &sort, &log);
+						world.layout = layout;
 						world.viewport = h;
 						world.now = 1_700_000_000_000;
 						world.control_on = n % 2 == 0;
@@ -911,6 +934,43 @@ mod tests {
 	}
 
 	#[test]
+	fn compact_a_card_shows_its_focus_on_its_title_and_takes_clicks_where_it_is_drawn() {
+		let ui: Ui = serde_json::from_value(fixture("ui.json")).expect("ui");
+		let theme = Theme::new(crate::theme::Depth::None, false);
+		let (states, hists, choices, sort, log) = (HashMap::new(), HashMap::new(), Choices::none(), BTreeMap::new(), BTreeMap::new());
+		let mut w = world(&ui, &theme, &states, &hists, &choices, &sort, &log);
+		w.layout.density = Density::Compact;
+		w.now = 1_000_000;
+		let mut page = Page::new(&ui, "home");
+		let area = Rect::new(0, 2, 120, 38);
+		let mut buf = Buffer::empty(Rect::new(0, 0, 120, 40));
+		page.render(&w, area, &mut buf);
+		// The focus: the title's icon and label reversed (no colours here: reversed is all there is).
+		page.set_focus(Some("home/cpu".into()));
+		page.render(&w, area, &mut buf);
+		let cpu = page.placed.iter().find(|p| p.id == "home/cpu").expect("cpu").rect;
+		let at = |x: u16| buf[(area.x + cpu.x + x, area.y + cpu.y)].modifier;
+		assert!(at(1).contains(ratatui::style::Modifier::REVERSED) && at(3).contains(ratatui::style::Modifier::REVERSED));
+		// A button alone is a row: a click on it, where it has been a while, presses it.
+		let backup = page.placed.iter().find(|p| p.id == "home/backup").expect("button").clone();
+		assert_eq!(backup.rect.height, 1);
+		w.now += MOVED_MS;
+		page.render(&w, area, &mut buf);
+		let out = page.click(&w, area.x + backup.rect.x + 2, area.y + backup.rect.y - page.scroll);
+		assert!(
+			matches!(out, Some((_, Outcome::Cmd(crate::ui::widgets::Cmd::Run { .. })))),
+			"{out:?}"
+		);
+		// So does one in a group, as a box's would.
+		let off = page.placed.iter().find(|p| p.id == "home/power/off").expect("button").clone();
+		assert!(
+			page.placed
+				.iter()
+				.any(|p| p.id == "home/power" && p.rect.contains((off.rect.x, off.rect.y).into()))
+		);
+	}
+
+	#[test]
 	fn a_group_lays_its_children_inside_it() {
 		let ui = fixture_ui();
 		let theme = Theme::detect();
@@ -930,5 +990,223 @@ mod tests {
 		assert_eq!(page.focus.as_deref(), Some("control/power/1"));
 		assert!(page.focus_toward(Dir::Down));
 		assert_ne!(page.focus.as_deref(), Some("control/power/2"));
+	}
+
+	/// The fixtures' dashboards and their lines, for the screens below.
+	const SCREEN_UIS: [&str; 8] = [
+		"ui-default.json",
+		"ui.json",
+		"0.7/ui-ups.json",
+		"0.8/ui-sources.json",
+		"0.8.1/ui-legend.json",
+		"0.9/ui-events.json",
+		"0.10/ui-displays.json",
+		"0.11/ui-owner.json",
+	];
+	const SCREEN_LINES: [&str; 7] = [
+		"stream-data.json",
+		"stream-data-detail.json",
+		"0.7/stream-ups.json",
+		"0.8/stream-sources.json",
+		"0.8/stream-log-next.json",
+		"0.9/stream-events.json",
+		"0.10/stream-displays.json",
+	];
+
+	/// Every dashboard of the fixtures with their states and points, drawn whole (as tall as it
+	/// is) at `layout` and terminals 40, 70, 120 and 200 wide: the screens as text, each under a
+	/// line naming it. A gauge's ring (braille in a gauge) is left out: it is drawn rounder since.
+	fn screens(layout: Layout) -> String {
+		let data: Vec<Data> = SCREEN_LINES.iter().filter_map(|l| Data::from_value(fixture(l))).collect();
+		let theme = Theme::new(crate::theme::Depth::None, false);
+		let mut out = String::new();
+		for path in SCREEN_UIS {
+			let ui: Ui = serde_json::from_value(fixture(path)).expect(path);
+			let states: HashMap<String, Value> = data.iter().flat_map(|d| d.widgets.clone()).collect();
+			let mut hists: HashMap<String, Hist> = HashMap::new();
+			for d in &ui.dashboards {
+				for w in d.all_widgets() {
+					let mut h = Hist::new(w.list("series").len().max(1), 600_000, 1000);
+					for line in &data {
+						if let Some(e) = line.history_of(&w.id) {
+							h.take(line.t, &[], Some(&e));
+						}
+					}
+					hists.insert(w.id.clone(), h);
+				}
+			}
+			let (choices, sort, log) = (Choices::none(), BTreeMap::new(), BTreeMap::new());
+			for d in &ui.dashboards {
+				for (w, h) in [(40u16, 20u16), (70, 30), (120, 40), (200, 50)] {
+					let mut page = Page::new(&ui, &d.id);
+					let mut world = world(&ui, &theme, &states, &hists, &choices, &sort, &log);
+					world.viewport = h;
+					world.now = 1_700_000_000_000;
+					world.t = 1_700_000_000_000;
+					world.layout = layout;
+					for line in data.iter().filter(|l| l.dashboard == d.id) {
+						page.data(&world, line);
+					}
+					page.layout(&world, w);
+					let area = Rect::new(0, 0, w, page.height.max(1));
+					let mut buf = Buffer::empty(area);
+					page.render(&world, area, &mut buf);
+					let gauges: Vec<Rect> = page
+						.placed
+						.iter()
+						.filter(|p| {
+							ui.dashboard(&d.id)
+								.is_some_and(|dd| dd.all_widgets().iter().any(|x| x.id == p.id && x.kind == "gauge"))
+						})
+						.map(|p| p.rect)
+						.collect();
+					out.push_str(&format!("== {path} {} {w}x{h}\n", d.id));
+					for y in 0..area.height {
+						let row: String = (0..w)
+							.map(|x| {
+								let inside = |r: &Rect| x > r.x && x + 1 < r.right() && y > r.y && y + 1 < r.bottom();
+								if gauges.iter().any(inside) { " " } else { buf[(x, y)].symbol() }
+							})
+							.collect();
+						out.push_str(row.trim_end());
+						out.push('\n');
+					}
+				}
+			}
+		}
+		out
+	}
+
+	#[test]
+	fn normal_is_as_it_was() {
+		let now = screens(Layout::default());
+		// GOLDEN_OUT=<file> writes them out, to make the file anew from a build known to be right.
+		if let Ok(path) = std::env::var("GOLDEN_OUT") {
+			std::fs::write(path, &now).expect("golden");
+		}
+		let was = include_str!("golden/normal.txt");
+		for (k, (a, b)) in was.lines().zip(now.lines()).enumerate() {
+			assert_eq!(a, b, "line {} of golden/normal.txt", k + 1);
+		}
+		assert_eq!(was.lines().count(), now.lines().count());
+	}
+
+	/// At every density and column pick, at 40, 70, 120 and 200 cells, every fixture dashboard with
+	/// its states: no two widgets share a cell (a group's are inside it), each draws only inside its
+	/// own, the focused one too, and none is wider than the screen.
+	#[test]
+	fn each_widget_draws_in_its_own_cells_at_every_layout() {
+		use crate::arrange::Columns;
+		let data: Vec<Data> = SCREEN_LINES.iter().filter_map(|l| Data::from_value(fixture(l))).collect();
+		let theme = Theme::new(crate::theme::Depth::None, false);
+		let states: HashMap<String, Value> = data.iter().flat_map(|d| d.widgets.clone()).collect();
+		let (hists, choices, sort, log) = (HashMap::new(), Choices::none(), BTreeMap::new(), BTreeMap::new());
+		for path in SCREEN_UIS {
+			let ui: Ui = serde_json::from_value(fixture(path)).expect(path);
+			for d in &ui.dashboards {
+				for density in Density::ALL {
+					for columns in Columns::ALL {
+						for (w, h) in [(40u16, 20u16), (70, 30), (120, 40), (200, 50)] {
+							let mut world = world(&ui, &theme, &states, &hists, &choices, &sort, &log);
+							world.layout = Layout { columns, density };
+							world.viewport = h;
+							let mut page = Page::new(&ui, &d.id);
+							page.layout(&world, w);
+							let at = format!("{path} {} {density:?} {columns:?} {w}x{h}", d.id);
+							for (i, a) in page.placed.iter().enumerate() {
+								assert!(a.rect.right() <= w, "{at}: {} past the edge", a.id);
+								for b in &page.placed[i + 1..] {
+									let nested = b.parents.contains(&a.id) || a.parents.contains(&b.id);
+									assert!(nested || !a.rect.intersects(b.rect), "{at}: {} over {}", a.id, b.id);
+								}
+							}
+							let full = Rect::new(0, 0, w, page.height.max(1));
+							for p in page.placed.clone() {
+								for focused in [false, true] {
+									let mut buf = Buffer::empty(full);
+									let node = node_mut(&mut page.nodes, &p.path).expect("node");
+									let cx = world.cx(&node.widget, !p.parents.is_empty());
+									node.view.render(&cx, p.rect, &mut buf, focused);
+									for y in 0..full.height {
+										for x in 0..w {
+											if !p.rect.contains((x, y).into()) {
+												assert_eq!(buf[(x, y)], ratatui::buffer::Cell::default(), "{at}: {} drew at {x},{y}", p.id);
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/// The dashboards whose compact screens are kept as they were designed: every kind of widget,
+	/// with readings.
+	const COMPACT_KEPT: [&str; 4] = [
+		"ui.json home ",
+		"0.7/ui-ups.json ups.eco ",
+		"0.8/ui-sources.json sources ",
+		"0.10/ui-displays.json control ",
+	];
+
+	/// Compact, a card is a title line over what it shows, a reading one line: as designed, at 40,
+	/// 70, 120 and 200 cells.
+	#[test]
+	fn compact_is_as_designed() {
+		let all = screens(Layout {
+			density: Density::Compact,
+			..Layout::default()
+		});
+		let now: String = all
+			.split_inclusive('\n')
+			.scan(false, |keep, line| {
+				if let Some(name) = line.strip_prefix("== ") {
+					*keep = COMPACT_KEPT.iter().any(|k| name.starts_with(k));
+				}
+				Some(if *keep { line } else { "" })
+			})
+			.collect();
+		if let Ok(path) = std::env::var("GOLDEN_COMPACT_OUT") {
+			std::fs::write(path, &now).expect("golden");
+		}
+		let was = include_str!("golden/compact.txt");
+		for (k, (a, b)) in was.lines().zip(now.lines()).enumerate() {
+			assert_eq!(a, b, "line {} of golden/compact.txt", k + 1);
+		}
+		assert_eq!(was.lines().count(), now.lines().count());
+	}
+
+	#[test]
+	fn compact_is_shorter_and_roomy_taller() {
+		let short = |layout: Layout, at: &str| {
+			screens(layout)
+				.split("\n== ")
+				.find(|s| s.starts_with(at))
+				.map(|s| s.lines().count())
+				.unwrap_or(0)
+		};
+		let (compact, normal, roomy) = (
+			Layout {
+				density: Density::Compact,
+				..Layout::default()
+			},
+			Layout::default(),
+			Layout {
+				density: Density::Roomy,
+				..Layout::default()
+			},
+		);
+		for at in [
+			"ui-default.json overview 120x40",
+			"ui-default.json overview 70x30",
+			"ui.json home 120x40",
+			"0.7/ui-ups.json ups.eco 120x40",
+		] {
+			let (c, n, r) = (short(compact, at), short(normal, at), short(roomy, at));
+			assert!(c > 0 && c * 3 <= n * 2 && n < r, "{at}: compact {c}, normal {n}, roomy {r}");
+		}
 	}
 }

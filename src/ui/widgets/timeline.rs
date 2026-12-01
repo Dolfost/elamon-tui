@@ -13,9 +13,12 @@ use ratatui::{
 use serde_json::Value;
 use unicode_width::UnicodeWidthStr;
 
-use super::common::{caption, card, put, put_center};
-use super::graph::{Chip, LOADING_WORDS, NOTE_MS, OFFLINE_RANGES, chips, draw_chips, failed_words, range_ms, step_chip, when};
+use super::common::{Frame, caption, card_head, compact, head_room, put, put_center};
+use super::graph::{
+	Chip, LOADING_WORDS, NOTE_MS, OFFLINE_RANGES, air, chips, compact_width, draw_chips, failed_words, range_ms, step_chip, when,
+};
 use super::{Answer, Cmd, Cx, Outcome, View};
+use crate::arrange::Density;
 use crate::draw;
 use crate::format;
 use crate::proto::{Segment, Widget};
@@ -326,18 +329,35 @@ fn pattern(state: &str) -> &'static str {
 	}
 }
 
+/// The bar's least rows: 2; 1 compact, 3 roomy.
+fn bar_rows(cx: &Cx) -> u16 {
+	match cx.density {
+		Density::Compact => 1,
+		Density::Normal => BAR_ROWS,
+		Density::Roomy => BAR_ROWS + 1,
+	}
+}
+
+impl Timeline {
+	/// Whether its chips go on its title line (compact, where they fit there), not a row of their own.
+	fn chips_in_head(cx: &Cx, width: u16) -> bool {
+		compact(cx) && compact_width(&Self::chips(cx)) < head_room(cx, width, None)
+	}
+}
+
 impl View for Timeline {
 	fn height(&self, cx: &Cx, width: u16) -> u16 {
-		let w = width.saturating_sub(4);
-		let head = u16::from(!Self::chips(cx).is_empty());
+		let f = Frame::of(cx);
+		let w = width.saturating_sub(f.cols());
+		let head = u16::from(!Self::chips(cx).is_empty() && !Self::chips_in_head(cx, width));
 		let legend = Self::legend_rows(&self.legend(cx), w).len().max(1) as u16;
-		2 + head + BAR_ROWS + 1 + legend + u16::from(cx.widget.has_caption())
+		f.rows() + head + bar_rows(cx) + 1 + legend + u16::from(cx.widget.has_caption())
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
 		self.chip_hits.clear();
 		self.bar = Rect::default();
-		let inner = card(cx, area, buf, focused, None);
+		let (inner, head) = card_head(cx, area, buf, focused, None, 0);
 		if inner.height == 0 || inner.width < 3 {
 			return;
 		}
@@ -345,25 +365,34 @@ impl View for Timeline {
 		let dim = cx.theme.dim_style();
 		let mut y = inner.y;
 
-		// The chips at the right of a row of their own; at its left, how a long range is coming.
+		// The chips at the right of a row of their own (compact, of its title line where they fit
+		// there); at its left, how a long range is coming.
 		let chips = Self::chips(cx);
 		if !chips.is_empty() {
+			let in_head = Self::chips_in_head(cx, area.width);
+			let (cx0, cy, cw) = if in_head { (head.x, head.y, head.width) } else { (x, y, w) };
 			let shown = self.long.as_ref().map(|l| l.key.as_str());
-			let hits = draw_chips(buf, cx, (x + w, y), w, &chips, shown);
-			let left = hits.first().map_or(w, |h| h.0.saturating_sub(x + 2));
-			self.chip_hits = hits.iter().map(|&(a, b, i)| (a - area.x, b - area.x, y - area.y, i)).collect();
+			let hits = draw_chips(buf, cx, (cx0 + cw, cy), cw, &chips, shown);
+			let left = hits.first().map_or(cw, |h| h.0.saturating_sub(cx0 + 2));
+			self.chip_hits = hits.iter().map(|&(a, b, i)| (a - area.x, b - area.x, cy - area.y, i)).collect();
 			let note = self.note.as_ref().filter(|(_, until)| *until > cx.now).map(|(n, _)| n.clone());
-			if let Some(n) = note {
-				put(buf, x, y, &n, left, Style::new().fg(cx.theme.warn));
+			let said = if let Some(n) = note {
+				put(buf, cx0, cy, &n, left, Style::new().fg(cx.theme.warn))
 			} else if self.long.as_ref().is_some_and(|l| l.loading && l.history.is_none()) {
-				put(buf, x, y, LOADING_WORDS, left, dim);
+				put(buf, cx0, cy, LOADING_WORDS, left, dim)
+			} else {
+				0
+			};
+			if in_head {
+				air(buf, &hits, cx0, cy, said);
+			} else {
+				y += 1;
 			}
-			y += 1;
 		}
 
 		// The bar, the times under it; the bar takes what rows a taller row of the grid leaves over.
 		let below = 1 + Self::legend_rows(&self.legend(cx), w).len().max(1) as u16 + u16::from(cx.widget.has_caption());
-		let rows = inner.bottom().saturating_sub(y + below).max(BAR_ROWS);
+		let rows = inner.bottom().saturating_sub(y + below).max(bar_rows(cx));
 		let bar = Rect::new(x, y, w, rows.min(inner.bottom().saturating_sub(y)));
 		let Some((segments, start, end)) = self.view(cx) else {
 			let words = if self.long.is_some() {

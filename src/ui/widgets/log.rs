@@ -20,7 +20,7 @@ use ratatui::{
 };
 use unicode_width::UnicodeWidthStr;
 
-use super::common::{card, fit, icon, put, put_right, wrap};
+use super::common::{card_head, compact, fit, frame_note, icon, icon_at, put, put_right, wrap};
 use super::table::field::{Edit, Field};
 use super::table::kept;
 use super::{Answer, Cmd, Cx, Outcome, View};
@@ -356,14 +356,14 @@ impl View for Log {
 			self.search.typing = false;
 		}
 		self.hits.clear();
-		let inner = card(cx, area, buf, focused, None);
+		let (inner, head) = card_head(cx, area, buf, focused, None, 0);
 		if inner.height == 0 || inner.width < 3 {
 			return;
 		}
 		// A log the settings give no icon: the journal's terminal, or the events' clock (the page's).
 		if cx.widget.icon.is_none() && area.width > 4 {
 			let mark = icon(Some(if Self::events(cx) { "clock" } else { "terminal" }));
-			buf[(area.x + 2, area.y)].set_symbol(mark);
+			buf[icon_at(cx, area)].set_symbol(mark);
 		}
 		let theme = cx.theme;
 		let dim = theme.dim_style();
@@ -536,18 +536,17 @@ impl View for Log {
 			} else {
 				" ↓ End ".to_owned()
 			};
-			let tw = tag.width() as u16;
-			let right = area.right().saturating_sub(2);
-			put_right(
+			// Compact, on the title line: in the room its label leaves.
+			let room = if compact(cx) { head.width.saturating_sub(1) } else { w };
+			let at = frame_note(
+				cx,
+				area,
 				buf,
-				right,
-				area.bottom() - 1,
 				&tag,
-				w,
+				room,
 				Style::default().fg(theme.focus).add_modifier(Modifier::BOLD),
 			);
-			self.hits
-				.push((rel(Rect::new(right.saturating_sub(tw), area.bottom() - 1, tw, 1)), Hit::Newest));
+			self.hits.push((rel(at), Hit::Newest));
 		}
 	}
 

@@ -29,7 +29,9 @@ use std::rc::Rc;
 use serde_json::{Map, Value};
 use unicode_width::UnicodeWidthStr;
 
-use super::common::{DASH, accent, bar, caption, card, fill, level_color, put, put_right, wrap};
+use super::common::{
+	DASH, Frame, accent, bar, caption, card_head, compact, fill, frame_note, head_rest, level_color, put, put_right, wrap,
+};
 use super::{ActionEnd, Answer, Cmd, Cx, Outcome, View};
 use crate::actions::settle::Presses;
 use crate::format;
@@ -815,7 +817,7 @@ impl Table {
 	fn body_rows(&self, cx: &Cx, head: u16, lines: usize, least: usize) -> u16 {
 		let lines = (lines.max(1)).min(u16::MAX as usize) as u16;
 		let least = least.min(u16::MAX as usize) as u16;
-		let screen = cx.viewport.saturating_sub(2 + head).max(BODY_LEAST);
+		let screen = cx.viewport.saturating_sub(Frame::of(cx).rows() + head).max(BODY_LEAST);
 		if Self::is_main(cx) {
 			return screen;
 		}
@@ -1029,10 +1031,11 @@ impl Table {
 	}
 
 	/// The width its rows were last laid out at, for keys (which come between drawings).
-	fn width_hint(&self, _cx: &Cx) -> u16 {
+	fn width_hint(&self, cx: &Cx) -> u16 {
+		let cols = Frame::of(cx).cols();
 		self.hits
 			.iter()
-			.find_map(|(r, h)| matches!(h, Hit::Title).then_some(r.width.saturating_sub(4)))
+			.find_map(|(r, h)| matches!(h, Hit::Title).then_some(r.width.saturating_sub(cols)))
 			.unwrap_or(76)
 	}
 
@@ -1077,14 +1080,16 @@ impl View for Table {
 		if cx.widget.bool("hide_empty") == Some(true) && !shown.loading && shown.received == 0 {
 			return 0;
 		}
+		// Folded, what it holds on a row (compact, on its title line).
+		let f = Frame::of(cx);
 		if self.is_folded(cx) {
-			return 3;
+			return if compact(cx) { 1 } else { 3 };
 		}
-		let inner = width.saturating_sub(4);
+		let inner = width.saturating_sub(f.cols());
 		let head = self.head_rows(cx, inner);
 		let layout = self.layout(cx, &shown, inner);
 		let sheet = layout.sheet.as_ref().map_or(0, |(_, l)| l.len());
-		2 + head + self.body_rows(cx, head, layout.lines, self.least(cx, sheet, &shown, &layout))
+		f.rows() + head + self.body_rows(cx, head, layout.lines, self.least(cx, sheet, &shown, &layout))
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
@@ -1100,8 +1105,21 @@ impl View for Table {
 		} else {
 			label
 		};
-		let inner = card(cx, area, buf, focused, Some(&title));
+		let (inner, head) = card_head(cx, area, buf, focused, Some(&title), 0);
 		self.hits.push((Rect::new(0, 0, area.width, 1), Hit::Title));
+		if folded && compact(cx) {
+			let what = self.shown(cx).total.map(|t| format!("{t} rows · ")).unwrap_or_default();
+			let used = put(
+				buf,
+				head.x,
+				head.y,
+				&format!("{what}folded: space opens it"),
+				head.width,
+				cx.theme.dim_style(),
+			);
+			head_rest(buf, head, used);
+			return;
+		}
 		if inner.height == 0 || inner.width < 3 {
 			return;
 		}
@@ -1366,7 +1384,9 @@ impl View for Table {
 			}
 		};
 		if let Some(note) = note {
-			put_right(buf, area.right().saturating_sub(2), area.bottom() - 1, &note, w, dim);
+			// Compact, on the title line: in the room its label leaves.
+			let room = if compact(cx) { head.width.saturating_sub(1) } else { w };
+			frame_note(cx, area, buf, &note, room, dim);
 		}
 		if let (Some(menu), Some(ly)) = (&self.menu, menu_line) {
 			let key = menu.key.clone();

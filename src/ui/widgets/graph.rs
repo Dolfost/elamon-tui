@@ -15,9 +15,10 @@ use ratatui::{
 use serde_json::Value;
 use unicode_width::UnicodeWidthStr;
 
-use super::common::{DASH, LOADING, caption, card, put, put_center};
+use super::common::{DASH, Frame, LOADING, caption, card_head, compact, head_room, put, put_center};
 use super::{Answer, Cmd, Cx, Outcome, View};
 use crate::app::hist::Hist;
+use crate::arrange::Density;
 use crate::draw::{self, LineOpts, Series};
 use crate::format;
 use crate::proto::{HistEntry, Widget};
@@ -118,12 +119,17 @@ impl Graph {
 		cx.widget.str("height") == Some("small")
 	}
 
-	/// Rows of the lines, the times under them included.
+	/// Rows of the lines, the times under them included: by its height, fewer compact, more roomy.
 	fn plot_rows(cx: &Cx) -> u16 {
-		match cx.widget.str("height") {
-			Some("small") => 3,
-			Some("large") => 13,
-			_ => 7,
+		let (compact, normal, roomy) = match cx.widget.str("height") {
+			Some("small") => (2, 3, 4),
+			Some("large") => (9, 13, 16),
+			_ => (5, 7, 9),
+		};
+		match cx.density {
+			Density::Compact => compact,
+			Density::Normal => normal,
+			Density::Roomy => roomy,
 		}
 	}
 
@@ -260,50 +266,62 @@ impl Graph {
 
 impl View for Graph {
 	fn height(&self, cx: &Cx, width: u16) -> u16 {
+		let f = Frame::of(cx);
 		let chips = Self::chips(cx);
-		let w = width.saturating_sub(4);
-		let head = 1 + u16::from(!chips.is_empty() && !self.chips_inline(&chips, w));
-		2 + head + Self::plot_rows(cx) + u16::from(cx.widget.has_caption())
+		let w = width.saturating_sub(f.cols());
+		// Compact, the legend on its title line, and the chips at its right where they fit there.
+		let head = if compact(cx) {
+			u16::from(!chips.is_empty() && !self.chips_inline(&chips, head_room(cx, width, None)))
+		} else {
+			1 + u16::from(!chips.is_empty() && !self.chips_inline(&chips, w))
+		};
+		f.rows() + head + Self::plot_rows(cx) + u16::from(cx.widget.has_caption())
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
 		self.chip_hits.clear();
 		self.plot = Rect::default();
-		let inner = card(cx, area, buf, focused, None);
+		let (inner, head) = card_head(cx, area, buf, focused, None, 0);
 		if inner.height == 0 || inner.width < 3 {
 			return;
 		}
 		let (x, w) = (inner.x + 1, inner.width - 2);
 		let dim = cx.theme.dim_style();
 		let mut y = inner.y;
+		// Where the legend's row is: its first, or compact the title line's room.
+		let (lx, ly, lw) = if compact(cx) { (head.x, head.y, head.width) } else { (x, y, w) };
 
 		// The chips: at the right of the legend's row, or on a row of their own above it. While a
 		// note says a range couldn't be loaded, the chips on its row draw compact to leave it room.
 		let chips = Self::chips(cx);
 		let shown_key = self.long.as_ref().map(|l| l.key.as_str());
 		let note = self.note.as_ref().filter(|(_, until)| *until > cx.now).map(|(n, _)| n.clone());
-		let mut legend_w = w;
+		let mut legend_w = lw;
 		let mut hits = Vec::new();
+		let mut chips_y = ly;
 		if !chips.is_empty() {
-			if self.chips_inline(&chips, w) {
+			if self.chips_inline(&chips, lw) {
 				let room = if note.is_some() {
 					compact_width(&chips)
 				} else {
-					w.saturating_sub(self.legend_estimate() + 2)
+					lw.saturating_sub(self.legend_estimate() + 2)
 				};
-				hits = draw_chips(buf, cx, (x + w, y), room, &chips, shown_key);
-				legend_w = hits.first().map_or(w, |h| h.0.saturating_sub(x + 2));
+				hits = draw_chips(buf, cx, (lx + lw, ly), room, &chips, shown_key);
+				legend_w = hits.first().map_or(lw, |h| h.0.saturating_sub(lx + 2));
 			} else {
 				hits = draw_chips(buf, cx, (x + w, y), w, &chips, shown_key);
+				chips_y = y;
 				y += 1;
 			}
 		}
 		self.chip_hits = hits
 			.iter()
-			.map(|&(a, b, i)| (a - area.x, b - area.x, inner.y - area.y, i))
+			.map(|&(a, b, i)| (a - area.x, b - area.x, chips_y - area.y, i))
 			.collect();
-		let legend_y = y;
-		y += 1;
+		let legend_y = if compact(cx) { ly } else { y };
+		if !compact(cx) {
+			y += 1;
+		}
 
 		// The lines, with their axes (a small one: alone), in all the rows the grid gives (a row
 		// made taller by a neighbour too).
@@ -373,11 +391,11 @@ impl View for Graph {
 
 		// The legend: the newest values (or those read), each series' dot in its colour; or a
 		// range that couldn't be loaded, for a while.
+		let mut at = lx;
 		if let Some(n) = note {
-			put(buf, x, legend_y, &n, legend_w, Style::new().fg(cx.theme.warn));
+			at += put(buf, lx, legend_y, &n, legend_w, Style::new().fg(cx.theme.warn)) + 2;
 		} else {
-			let mut at = x;
-			let end = x + legend_w;
+			let end = lx + legend_w;
 			if let Some((words, _)) = &reading {
 				at += put(buf, at, legend_y, words, end.saturating_sub(at), dim.add_modifier(Modifier::BOLD));
 				at += 2;
@@ -401,6 +419,11 @@ impl View for Graph {
 				let bold = Style::new().fg(cx.theme.text).add_modifier(Modifier::BOLD);
 				at += put(buf, at, legend_y, &figure, end.saturating_sub(at), bold) + 2;
 			}
+		}
+		if compact(cx) {
+			// The chips' air only where they are on the title line too.
+			let inline: &[(u16, u16, usize)] = if chips_y == legend_y { &hits } else { &[] };
+			air(buf, inline, lx, legend_y, at.saturating_sub(lx + 2));
 		}
 
 		if let Some(c) = cap {
@@ -652,6 +675,27 @@ pub(super) fn step_chip<'c>(chips: &'c [Chip], shown: Option<&str>, forward: boo
 	chips.get(if forward { (i + 1) % n } else { (i + n - 1) % n })
 }
 
+/// Compact: what a graph or a timeline wrote on its title line's rule kept apart from it by air:
+/// the rule cleared between the `said` cells from `x` (a legend, a note) and in the cell after
+/// them, and in the cell before the chips (`hits`).
+pub(super) fn air(buf: &mut Buffer, hits: &[(u16, u16, usize)], x: u16, y: u16, said: u16) {
+	let mut clear = |at: u16| {
+		if let Some(c) = buf.cell_mut((at, y))
+			&& c.symbol() == "─"
+		{
+			c.set_symbol(" ");
+		}
+	};
+	if said > 0 {
+		for at in x..=x.saturating_add(said) {
+			clear(at);
+		}
+	}
+	if let Some(first) = hits.first() {
+		clear(first.0.saturating_sub(1));
+	}
+}
+
 /// Cells all the chips take side by side.
 pub(super) fn full_width(chips: &[Chip]) -> u16 {
 	chips.iter().map(|c| chip_label(c).width() as u16 + 2).sum()
@@ -715,6 +759,7 @@ pub(super) mod kit {
 
 	use super::super::{Cx, View};
 	use crate::app::hist::Hist;
+	use crate::arrange::Density;
 	use crate::format;
 	use crate::proto::{Ui, Widget};
 	use crate::store::Choices;
@@ -731,6 +776,8 @@ pub(super) mod kit {
 		pub now: i64,
 		pub live: bool,
 		pub first_line: bool,
+		pub density: Density,
+		pub in_group: bool,
 	}
 
 	impl Kit {
@@ -747,6 +794,8 @@ pub(super) mod kit {
 				now: 0,
 				live: true,
 				first_line: false,
+				density: Density::Normal,
+				in_group: false,
 			}
 		}
 
@@ -768,11 +817,12 @@ pub(super) mod kit {
 				opts: format::Opts::default(),
 				control_on: true,
 				live: self.live,
-				in_group: false,
+				in_group: self.in_group,
 				viewport: 40,
 				sort_asked: None,
 				log_asked: None,
 				choices: &self.choices,
+				density: self.density,
 			}
 		}
 

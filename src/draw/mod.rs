@@ -24,7 +24,7 @@ pub use self::{
 	blocks::{SEGMENT_MIN_EIGHTHS, bars, meter, segments, spark_in},
 	chart::{Axes, LineOpts, chart, lines_with},
 	math::scale_with,
-	ring::{ring, ring_inner},
+	ring::{ring, ring_inner, ring_width},
 };
 /// What the tests (and the gallery) draw with beside the widgets' own.
 #[cfg(test)]
@@ -191,9 +191,11 @@ mod tests {
 			for f in [0.0, 0.3, 1.0, f64::NAN, f64::INFINITY, -1.0, 2.0] {
 				let mut buf = Buffer::empty(Rect::new(0, 0, 10, 10));
 				meter(area, &mut buf, f, Color::Red, Color::Gray);
-				ring(area, &mut buf, f, Color::Red, Color::Gray);
-				ring(area, &mut buf, f, Color::Reset, Color::Reset);
-				let _ = ring_inner(area);
+				ring(area, &mut buf, f, Color::Red, Color::Gray, 2.0);
+				ring(area, &mut buf, f, Color::Red, Color::Gray, 2.5);
+				ring(area, &mut buf, f, Color::Reset, Color::Reset, f64::NAN);
+				let _ = ring_inner(area, 2.0);
+				let _ = ring_inner(area, 0.0);
 			}
 			let mut buf = Buffer::empty(Rect::new(0, 0, 10, 10));
 			bars(area, &mut buf, &fracs, Color::Gray);
@@ -210,7 +212,7 @@ mod tests {
 			lines(area, &mut all, &series, 0, 49_000, (-10.0, 10.0));
 			spark(area, &mut all, &v, Color::Red);
 			meter(area, &mut all, 0.5, Color::Red, Color::Gray);
-			ring(area, &mut all, 0.5, Color::Red, Color::Gray);
+			ring(area, &mut all, 0.5, Color::Red, Color::Gray, 2.0);
 			bars(area, &mut all, &fracs, Color::Gray);
 			segments(area, &mut all, &segs, 0, 20);
 			for y in 0..10 {

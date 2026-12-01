@@ -10,7 +10,7 @@ use ratatui::{
 	style::{Modifier, Style},
 };
 
-use super::common::{caption, card, fill, icon, put, put_center, put_right};
+use super::common::{caption, card, fill, icon, put, put_center, put_right, row_form};
 use super::{ActionEnd, Answer, Cmd, Cx, Outcome, View};
 use crate::actions::settle::{Presses, spinner};
 use crate::actions::words;
@@ -130,11 +130,11 @@ impl Button {
 impl View for Button {
 	fn height(&self, cx: &Cx, _width: u16) -> u16 {
 		// In a group, a row of its own rather than a card.
-		if cx.in_group { 1 } else { 3 }
+		if row_form(cx) { 1 } else { 3 }
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
-		let inner = if cx.in_group {
+		let inner = if row_form(cx) {
 			let row = Rect::new(area.x, area.y, area.width, 1.min(area.height));
 			if focused {
 				fill(buf, row, Style::default().add_modifier(Modifier::REVERSED));
@@ -170,7 +170,7 @@ impl View for Button {
 		if enabled {
 			style = style.add_modifier(Modifier::BOLD);
 		}
-		if cx.in_group && focused {
+		if row_form(cx) && focused {
 			style = style.add_modifier(Modifier::REVERSED);
 		}
 		let text = format!("{mark} {}", Self::label(cx));
@@ -198,7 +198,7 @@ impl View for Button {
 		}
 		if let Some((said, color)) = right {
 			let mut style = Style::default().fg(color);
-			if cx.in_group && focused {
+			if row_form(cx) && focused {
 				style = style.add_modifier(Modifier::REVERSED);
 			}
 			put_right(buf, inner.right() - 1, inner.y, &said, w.saturating_sub(used + 2), style);

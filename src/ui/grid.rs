@@ -3,7 +3,10 @@
 //! (from `ui`, in columns of four): as it is on 4 columns and more (on 8, span 4 is half a row),
 //! halved rounding up on fewer. One that doesn't fit beside the one before starts a row; a row the
 //! widgets fill has the grid's columns, one they leave incomplete is shared evenly by them, so
-//! every row runs from edge to edge. Pure.
+//! every row runs from edge to edge. The Layout menu may ask for a count of columns: as far as the
+//! width gives each its least, else half as many. Pure.
+
+use crate::arrange::Columns;
 
 /// The columns a span counts in (the service's), and the grid's on a terminal that isn't narrow.
 pub const COLUMNS: u16 = 4;
@@ -17,6 +20,9 @@ pub const ONE_COLUMN: u16 = 40;
 pub const WIDE: u16 = 200;
 /// Cells between two widgets of a row.
 pub const GAP: u16 = 1;
+/// The least a column is wide (cells) for a count picked in the Layout menu: a quarter of 80, as
+/// Auto has it. Narrower, the grid has half as many columns, as Auto would.
+pub const COLUMN_MIN: u16 = NARROW / COLUMNS;
 
 /// The columns for a grid `width` cells wide.
 pub fn columns(width: u16) -> u16 {
@@ -29,6 +35,18 @@ pub fn columns(width: u16) -> u16 {
 	} else {
 		COLUMNS
 	}
+}
+
+/// The columns for a grid `width` cells wide as the Layout menu's `pick` asks: Auto as the width
+/// gives; a count where each column is at least `COLUMN_MIN` wide, else half as many, and so on.
+pub fn columns_for(width: u16, pick: Columns) -> u16 {
+	let Some(mut n) = pick.count() else {
+		return columns(width);
+	};
+	while n > 1 && u32::from(width) < u32::from(n) * u32::from(COLUMN_MIN) {
+		n /= 2;
+	}
+	n
 }
 
 /// A widget's `span` in a grid of `cols`: as it is where there are 4 or more, halved rounding up where fewer.
@@ -80,9 +98,16 @@ pub fn place(spans: &[u16], cols: u16) -> Vec<Line> {
 
 /// Where each cell of `line` goes across `width`: `(x, width)`, with GAP between cells. Columns
 /// are shared as evenly as cells allow, the rounding spread along the row.
+#[cfg(test)]
 pub fn widths(line: &Line, width: u16) -> Vec<(u16, u16)> {
+	widths_gap(line, width, GAP)
+}
+
+/// Where each cell of `line` goes across `width`: `(x, width)`, with `gap` cells between cells (GAP
+/// but roomy). Columns are shared as evenly as cells allow, the rounding spread along the row.
+pub fn widths_gap(line: &Line, width: u16, gap: u16) -> Vec<(u16, u16)> {
 	let n = line.cells.len() as u32;
-	let gaps = GAP as u32 * n.saturating_sub(1);
+	let gaps = gap as u32 * n.saturating_sub(1);
 	let room = (width as u32).saturating_sub(gaps);
 	let cols = line.columns.max(1) as u32;
 	let mut out = Vec::with_capacity(line.cells.len());
@@ -95,7 +120,7 @@ pub fn widths(line: &Line, width: u16) -> Vec<(u16, u16)> {
 		out.push((x as u16, (end - start) as u16));
 		x += end - start;
 		if (k as u32) + 1 < n {
-			x += GAP as u32;
+			x += gap as u32;
 		}
 	}
 	out
@@ -120,6 +145,47 @@ mod tests {
 		assert_eq!(columns(40), 2);
 		assert_eq!(columns(39), 1);
 		assert_eq!(columns(200), 8);
+	}
+
+	#[test]
+	fn columns_as_picked_where_they_fit_else_fewer() {
+		// Auto: as the width gives.
+		for w in [10, 39, 40, 79, 80, 120, 199, 200, 300] {
+			assert_eq!(columns_for(w, Columns::Auto), columns(w), "{w}");
+		}
+		// A count where each column is 20 cells at least; narrower, half as many, as Auto would.
+		assert_eq!(columns_for(300, Columns::One), 1);
+		assert_eq!(columns_for(10, Columns::One), 1);
+		assert_eq!(columns_for(120, Columns::Two), 2);
+		assert_eq!(columns_for(40, Columns::Two), 2);
+		assert_eq!(columns_for(39, Columns::Two), 1);
+		assert_eq!(columns_for(250, Columns::Four), 4, "never more than picked");
+		assert_eq!(columns_for(80, Columns::Four), 4);
+		assert_eq!(columns_for(79, Columns::Four), 2);
+		assert_eq!(columns_for(39, Columns::Four), 1);
+		assert_eq!(columns_for(160, Columns::Eight), 8, "8 before Auto's 200");
+		assert_eq!(columns_for(159, Columns::Eight), 4);
+		assert_eq!(columns_for(120, Columns::Eight), 4);
+		assert_eq!(columns_for(70, Columns::Eight), 2);
+		assert_eq!(columns_for(20, Columns::Eight), 1);
+		assert_eq!(columns_for(0, Columns::Eight), 1);
+		// Every pick at every width: a count of the grid's, each at least its least where more than one.
+		for pick in Columns::ALL {
+			for w in 0..400u16 {
+				let n = columns_for(w, pick);
+				assert!([1, 2, 4, 8].contains(&n), "{pick:?} {w}");
+				assert!(n == 1 || w >= n * COLUMN_MIN, "{pick:?} {w}");
+				if let Some(asked) = pick.count() {
+					assert!(n <= asked && (n == asked || w < asked * COLUMN_MIN), "{pick:?} {w}");
+				}
+			}
+		}
+	}
+
+	#[test]
+	fn a_wider_gap() {
+		assert_eq!(widths_gap(&line(4, &[(0, 2), (1, 2)]), 82, 2), vec![(0, 40), (42, 40)]);
+		assert_eq!(widths_gap(&line(1, &[(0, 1)]), 50, 2), vec![(0, 50)]);
 	}
 
 	#[test]

@@ -18,6 +18,12 @@
 //!   inside. Colours come from `cx.theme` (`theme.named(w.color)`, `theme.level(...)`), numbers are
 //!   written with `crate::format`, charts with `crate::draw`. Draw disabled (`theme.dim`) what acts
 //!   while `!cx.control_on`, and a dash or "…" while `cx.state` is none (not read yet, or offline).
+//! - **Density.** `cx.density` is the Layout menu's. `common::Frame::of(cx)` says what the card's
+//!   frame takes, for `height`: a box's 2 rows and 4 columns (its borders and a cell of air inside
+//!   them), or compact a title line's 1 row and 2 columns of air. Compact, `card_head` also gives
+//!   the room on the title line after the label, where a reading writes its figure (and its spark
+//!   or its bar) so that it is one line; a button, a switch, a choice or a slider is a row there
+//!   (`common::row_form`), as in a group. Roomy is Normal with taller graphics.
 //! - **State.** `cx.state` is its state from the last `data` line (`cx.st()` reads it typed);
 //!   `cx.hist` the points the app keeps for a `graph` or a `value` with `spark` (from the line's
 //!   `history`, then each line's values). For what must see every line, not just the last (a
@@ -50,6 +56,7 @@ use ratatui::{buffer::Buffer, layout::Rect};
 use serde_json::{Map, Value};
 
 use crate::app::hist::Hist;
+use crate::arrange::Density;
 use crate::format;
 use crate::proto::{Action, ActionResult, HistEntry, HistoryAnswer, LogAnswer, LogFilter, State, Ui, Widget};
 use crate::store::Choices;
@@ -114,6 +121,8 @@ pub struct Cx<'a> {
 	pub log_asked: Option<&'a LogFilter>,
 	/// Choices kept across runs (`Cmd::Remember` sets them).
 	pub choices: &'a Choices,
+	/// How dense the dashboard is laid out (the Layout menu's): its height and its frame by it.
+	pub density: Density,
 }
 
 impl<'a> Cx<'a> {

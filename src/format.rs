@@ -554,10 +554,15 @@ pub mod tz {
 		}
 
 		/// This computer's zone: `TZ` (a name, a file, or a POSIX rule), else `/etc/localtime`,
-		/// else UTC. Read once.
+		/// else UTC. Read once. In tests, UTC: what they draw is then the same in every zone.
 		pub fn local() -> &'static Zone {
 			static LOCAL: OnceLock<Zone> = OnceLock::new();
-			LOCAL.get_or_init(|| Zone::from_env(std::env::var("TZ").ok().as_deref()))
+			let tz = if cfg!(test) {
+				Some("UTC0".to_owned())
+			} else {
+				std::env::var("TZ").ok()
+			};
+			LOCAL.get_or_init(|| Zone::from_env(tz.as_deref()))
 		}
 
 		fn from_env(tz: Option<&str>) -> Zone {

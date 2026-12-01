@@ -31,21 +31,70 @@ const NOW: i64 = 1_796_049_692_000;
 fn main() {
 	let mut size = (120u16, 40u16);
 	let mut plain = false;
+	let mut rings = false;
+	let mut aspect = theme::CELL;
 	for arg in std::env::args().skip(1) {
 		if arg == "--plain" {
 			plain = true;
+		} else if arg == "rings" {
+			rings = true;
+		} else if let Some(a) = arg.strip_prefix("--aspect=").and_then(|a| a.parse().ok()) {
+			aspect = a;
 		} else if let Some((w, h)) = arg.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))) {
 			size = (w, h);
 		} else {
-			eprintln!("usage: gallery [WIDTHxHEIGHT] [--plain]");
+			eprintln!("usage: gallery [WIDTHxHEIGHT] [--plain]   or: gallery rings [--aspect=2.0] [--plain]");
 			std::process::exit(2);
 		}
 	}
 	let theme = Theme::detect();
+	if rings {
+		ring_sizes(&theme, aspect, plain);
+		return;
+	}
 	let area = Rect::new(0, 0, size.0, size.1);
 	let mut buf = Buffer::empty(area);
 	render(area, &mut buf, &theme);
 	print(&buf, plain);
+}
+
+/// The sizes a gauge asks its ring to be drawn at (cells): as many rows as its tile leaves it (4 in
+/// a card of its own, more in a row a taller neighbour makes taller), as wide as round at the
+/// cells' `aspect`, or a column wider; in a narrow tile, as wide as it has room for (6 to 8 by 3).
+fn ring_sizes_for(aspect: f64) -> Vec<(u16, u16)> {
+	let mut out = vec![(6, 3), (7, 3), (8, 3)];
+	for rows in [3, 4, 5, 6, 7, 8, 10, 14] {
+		let w = draw::ring_width(rows, aspect);
+		for size in [(w, rows), (w + 1, rows)] {
+			if !out.contains(&size) {
+				out.push(size);
+			}
+		}
+	}
+	out
+}
+
+/// `gallery rings`: the ring at every size a gauge asks for, at 0, 3, 25, 50, 75, 97 and 100%,
+/// the figure in the room `ring_inner` leaves for it.
+fn ring_sizes(theme: &Theme, aspect: f64, plain: bool) {
+	let fills = [0.0, 0.03, 0.25, 0.5, 0.75, 0.97, 1.0];
+	for (w, h) in ring_sizes_for(aspect) {
+		let step = w + 3;
+		let area = Rect::new(0, 0, step * fills.len() as u16, h + 1);
+		let mut buf = Buffer::empty(area);
+		buf.set_string(0, 0, format!("{w}x{h}"), theme.dim_style());
+		for (i, f) in fills.iter().enumerate() {
+			let r = Rect::new(i as u16 * step, 1, w, h);
+			let color = theme.named(Some("battery"));
+			draw::ring(r, &mut buf, *f, color, theme.track, aspect);
+			let text = format::percent(f * 100.0);
+			let inside = draw::ring_inner(r, aspect);
+			if text.chars().count() as u16 + 2 <= inside.width {
+				centre(&mut buf, inside, &text, Style::new().fg(color).add_modifier(Modifier::BOLD));
+			}
+		}
+		print(&buf, plain);
+	}
 }
 
 /// A card: a rounded border with a title, its inside.
@@ -312,9 +361,9 @@ fn ring_card(area: Rect, buf: &mut Buffer, theme: &Theme) {
 			..*cell
 		};
 		let color = theme.level(level, blend, theme.named(Some(name)));
-		draw::ring(r, buf, f, color, theme.track);
+		draw::ring(r, buf, f, color, theme.track, theme.cell);
 		let text = format::percent(f * 100.0);
-		let inside = draw::ring_inner(r);
+		let inside = draw::ring_inner(r, theme.cell);
 		centre(buf, inside, &text, Style::new().fg(color).add_modifier(Modifier::BOLD));
 		if inside.height >= 3 {
 			centre(

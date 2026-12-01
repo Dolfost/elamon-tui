@@ -74,6 +74,7 @@ impl Env {
 			now: self.now.get(),
 			t: 1_700_000_010_000,
 			viewport: self.viewport,
+			layout: crate::arrange::Layout::default(),
 		}
 	}
 

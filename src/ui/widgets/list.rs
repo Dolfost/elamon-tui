@@ -6,7 +6,7 @@ use ratatui::{buffer::Buffer, layout::Rect, style::Modifier};
 use serde_json::Value;
 use unicode_width::UnicodeWidthStr;
 
-use super::common::{DASH, LOADING, caption, card, figure_of, put, put_right, wrap};
+use super::common::{DASH, Frame, LOADING, caption, card, compact, figure_of, put, put_right, wrap};
 use super::value::level_style;
 use super::{Cmd, Cx, Outcome, View};
 use crate::proto::Widget;
@@ -87,11 +87,49 @@ fn lines(label: &str, value: &str, w: u16) -> Vec<(String, String)> {
 		.collect()
 }
 
+/// Compact, a wide list's rows side by side, in columns this wide at least, this far apart.
+const COLUMN_LEAST: u16 = 26;
+const COLUMN_GAP: u16 = 3;
+
+/// The columns `rows` are laid out in at `w` cells: compact, as many (3 at most) as leave each
+/// its least and every row on one line of its column; else one.
+fn columns(cx: &Cx, rows: &[Row], w: u16) -> u16 {
+	if !compact(cx) {
+		return 1;
+	}
+	(2..=3u16)
+		.rev()
+		.find(|&n| {
+			let col = w.saturating_sub((n - 1) * COLUMN_GAP) / n;
+			rows.len() >= usize::from(n)
+				&& col >= COLUMN_LEAST
+				&& rows.iter().all(|r| r.label.width() + 1 + r.value.width() <= usize::from(col))
+		})
+		.unwrap_or(1)
+}
+
+/// A row's style: its level's colour, bold above normal.
+fn row_style(cx: &Cx, row: &Row) -> ratatui::style::Style {
+	let style = level_style(cx, row.level.as_deref(), 0.0, cx.theme.text);
+	if row.level.as_deref().is_some_and(|l| l != "normal") {
+		style.add_modifier(Modifier::BOLD)
+	} else {
+		style
+	}
+}
+
 impl View for List {
 	fn height(&self, cx: &Cx, width: u16) -> u16 {
-		let w = width.saturating_sub(4);
-		let rows: usize = self.rows(cx).iter().map(|r| lines(&r.label, &r.value, w).len()).sum();
-		2 + (rows as u16).max(1) + u16::from(cx.widget.has_caption())
+		let f = Frame::of(cx);
+		let w = width.saturating_sub(f.cols());
+		let shown = self.rows(cx);
+		let n = columns(cx, &shown, w);
+		let rows: usize = if n > 1 {
+			shown.len().div_ceil(usize::from(n))
+		} else {
+			shown.iter().map(|r| lines(&r.label, &r.value, w).len()).sum()
+		};
+		f.rows() + (rows as u16).max(1) + u16::from(cx.widget.has_caption())
 	}
 
 	fn render(&mut self, cx: &Cx, area: Rect, buf: &mut Buffer, focused: bool) {
@@ -108,13 +146,29 @@ impl View for List {
 		if rows.is_empty() {
 			put(buf, x, y, DASH, w, dim);
 		}
+		let n = columns(cx, &rows, w);
+		if n > 1 {
+			// Down each column, then the next.
+			let col = w.saturating_sub((n - 1) * COLUMN_GAP) / n;
+			let per = rows.len().div_ceil(usize::from(n));
+			for (i, row) in rows.iter().enumerate() {
+				let (c, line) = ((i / per) as u16, (i % per) as u16);
+				let (cx0, ly) = (x + c * (col + COLUMN_GAP), y + line);
+				if ly >= bottom {
+					continue;
+				}
+				let vw = put_right(buf, cx0 + col, ly, &row.value, col, row_style(cx, row));
+				put(buf, cx0, ly, &row.label, col.saturating_sub(vw + 1), dim);
+			}
+			if let Some(c) = cap
+				&& inner.height > 1
+			{
+				put(buf, x, inner.bottom() - 1, &c, w, dim);
+			}
+			return;
+		}
 		for row in rows {
-			let style = level_style(cx, row.level.as_deref(), 0.0, cx.theme.text);
-			let style = if row.level.as_deref().is_some_and(|l| l != "normal") {
-				style.add_modifier(Modifier::BOLD)
-			} else {
-				style
-			};
+			let style = row_style(cx, &row);
 			for (label, value) in lines(&row.label, &row.value, w) {
 				if y >= bottom {
 					break;

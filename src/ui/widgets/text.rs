@@ -6,7 +6,7 @@ use ratatui::{
 	style::{Modifier, Style},
 };
 
-use super::common::{card, put, wrap};
+use super::common::{Frame, card, icon_at, put, wrap};
 use super::value::level_style;
 use super::{Cx, View};
 use crate::proto::Widget;
@@ -37,10 +37,11 @@ fn loud(level: &str) -> bool {
 
 impl View for Text {
 	fn height(&self, cx: &Cx, width: u16) -> u16 {
+		let f = Frame::of(cx);
 		match said(cx) {
 			(None, _) => 0,
-			(Some(t), level) if loud(level) => 2 + wrap(t, width.saturating_sub(4), MOST_LINES).len() as u16,
-			(Some(t), _) => wrap(t, width.saturating_sub(4), MOST_LINES).len() as u16,
+			(Some(t), level) if loud(level) => f.rows() + wrap(t, width.saturating_sub(f.cols()), MOST_LINES).len() as u16,
+			(Some(t), _) => wrap(t, width.saturating_sub(f.cols()), MOST_LINES).len() as u16,
 		}
 	}
 
@@ -48,9 +49,10 @@ impl View for Text {
 		let (Some(text), level) = said(cx) else { return };
 		if !loud(level) {
 			// Plain words, where a card's would be: in line with the cards around.
-			let w = area.width.saturating_sub(4);
+			let f = Frame::of(cx);
+			let w = area.width.saturating_sub(f.cols());
 			for (i, line) in wrap(text, w, usize::from(area.height)).iter().enumerate() {
-				put(buf, area.x + 2, area.y + i as u16, line, w, cx.theme.dim_style());
+				put(buf, area.x + f.side, area.y + i as u16, line, w, cx.theme.dim_style());
 			}
 			return;
 		}
@@ -78,14 +80,8 @@ impl View for Text {
 		// The mark where a card has its icon.
 		if area.width > 4 {
 			let mark = if level == "critical" { "✖" } else { "⚠" };
-			put(
-				buf,
-				area.x + 2,
-				area.y,
-				mark,
-				1,
-				Style::new().fg(color).add_modifier(Modifier::BOLD),
-			);
+			let (mx, my) = icon_at(cx, area);
+			put(buf, mx, my, mark, 1, Style::new().fg(color).add_modifier(Modifier::BOLD));
 		}
 		let w = inner.width - 2;
 		for (i, line) in wrap(text, w, usize::from(inner.height)).iter().enumerate() {

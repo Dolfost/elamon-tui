@@ -126,6 +126,9 @@ pub const NAMES: [&str; 15] = [
 	"tertiary",
 ];
 
+/// A cell's height over its width where the terminal doesn't say: about twice as tall as wide.
+pub const CELL: f64 = 2.0;
+
 /// The colours everything draws with. `Theme::detect()` picks truecolor or 256 by the terminal.
 #[derive(Clone, Debug)]
 pub struct Theme {
@@ -148,6 +151,9 @@ pub struct Theme {
 	pub depth: Depth,
 	/// The light palette: the terminal said its background is light.
 	pub light: bool,
+	/// A cell's height over its width, as the terminal says its cells are (2 where it doesn't): for
+	/// what is drawn round in braille.
+	pub cell: f64,
 	palette: Palette,
 }
 
@@ -188,6 +194,7 @@ impl Theme {
 			surface: Color::Reset,
 			depth,
 			light,
+			cell: CELL,
 			palette,
 		};
 		if depth == Depth::Ansi16 {
@@ -317,6 +324,11 @@ impl Theme {
 		} else {
 			Style::new().fg(self.border)
 		}
+	}
+
+	/// A compact card's title while it has the focus: reversed in the focus colour, bold.
+	pub fn focus_style(&self) -> Style {
+		Style::new().fg(self.focus).add_modifier(Modifier::REVERSED | Modifier::BOLD)
 	}
 
 	/// Secondary text: dim grey, or the DIM attribute without colours.

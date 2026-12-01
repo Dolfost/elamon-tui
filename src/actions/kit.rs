@@ -67,6 +67,7 @@ impl Kit {
 			now: self.now,
 			t: self.now,
 			viewport: 40,
+			layout: crate::arrange::Layout::default(),
 		};
 		world.cx(w, self.in_group)
 	}

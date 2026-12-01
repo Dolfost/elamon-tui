@@ -12,7 +12,7 @@ use ratatui::{
 use serde_json::Value;
 use unicode_width::UnicodeWidthStr;
 
-use super::common::{LOADING, accent, caption, card, fill, fit, put, put_right};
+use super::common::{LOADING, accent, caption, card, fill, fit, put, put_right, row_form};
 use super::{Answer, Cmd, Cx, Outcome, View};
 use crate::actions::settle::{Presses, Settle, same, settle_wait, spinner};
 use crate::actions::words;
@@ -128,14 +128,14 @@ impl Select {
 
 	/// The rows above the picker's list: the card's border, or the group's row.
 	fn list_top(cx: &Cx) -> u16 {
-		if cx.in_group { 1 } else { 1 + u16::from(cx.widget.has_caption()) }
+		if row_form(cx) { 1 } else { 1 + u16::from(cx.widget.has_caption()) }
 	}
 }
 
 impl View for Select {
 	fn height(&self, cx: &Cx, _width: u16) -> u16 {
 		let list = self.open.map(|_| Self::choices(cx).len() as u16).unwrap_or(0);
-		if cx.in_group {
+		if row_form(cx) {
 			1 + list
 		} else {
 			3 + u16::from(cx.widget.has_caption()) + list.saturating_sub(1)
@@ -161,7 +161,7 @@ impl View for Select {
 				"○"
 			}
 		};
-		let inner = if cx.in_group {
+		let inner = if row_form(cx) {
 			let row = Rect::new(area.x, area.y, area.width, 1.min(area.height));
 			if focused && self.open.is_none() {
 				fill(buf, row, Style::default().add_modifier(Modifier::REVERSED));
@@ -350,7 +350,7 @@ impl View for Select {
 				}
 			};
 		}
-		if cx.in_group || cx.st().is_none() {
+		if row_form(cx) || cx.st().is_none() {
 			return self.open(cx);
 		}
 		// A choice side by side: the one under the click, as laid out in `render`.

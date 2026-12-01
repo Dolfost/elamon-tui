@@ -15,6 +15,7 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 
 use crate::actions::{Effect, Runner};
+use crate::arrange::{Arrange, Choice};
 use crate::format;
 use crate::net::stream::{self, Status, Want};
 use crate::net::{Client, Error, client::enc};
@@ -46,6 +47,18 @@ pub struct Toast {
 	pub text: String,
 	pub loud: bool,
 	pub until: Instant,
+}
+
+/// The Layout menu's rows: a row for each choice, then Reset.
+pub const MENU_ROWS: usize = Choice::ALL.len() + 1;
+
+/// What a click in the Layout menu is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuHit {
+	/// The menu's row (a choice, or Reset), stepped `by`: a choice's ‹ back, the rest of it on.
+	Step(usize, isize),
+	/// The menu, between its rows.
+	Menu,
 }
 
 const TOAST: Duration = Duration::from_secs(4);
@@ -87,6 +100,13 @@ pub struct App {
 	pub actions: Runner,
 	pub toasts: VecDeque<Toast>,
 	pub help: bool,
+	/// The help's first row on screen.
+	pub help_scroll: u16,
+	/// The Layout menu's choices (this client's own), and the menu while it is open: its row chosen.
+	pub arrange: Arrange,
+	pub layout_menu: Option<usize>,
+	/// Where the Layout menu's rows were drawn, for clicks: each row's rect, and the menu's.
+	pub menu_hits: Vec<(ratatui::layout::Rect, MenuHit)>,
 	pub quit: bool,
 	fetching: bool,
 	fetch_again: bool,
@@ -139,6 +159,10 @@ impl App {
 			actions: Runner::default(),
 			toasts: VecDeque::new(),
 			help: false,
+			help_scroll: 0,
+			arrange: Arrange::load(),
+			layout_menu: None,
+			menu_hits: Vec::new(),
 			quit: false,
 			fetching: false,
 			fetch_again: false,
@@ -489,6 +513,7 @@ impl App {
 			now: now_ms(),
 			t: self.t,
 			viewport: page.area.height,
+			layout: self.arrange.layout(),
 		};
 		Some(f(page, &world))
 	}
@@ -547,8 +572,12 @@ impl App {
 	/// The wheel: the widget under the pointer scrolls inside itself while it can (a table, a
 	/// log), else the dashboard does.
 	fn wheel(&mut self, x: u16, y: u16, rows: i32) {
+		if self.help {
+			self.help_scroll = (i32::from(self.help_scroll) + rows).clamp(0, i32::from(u16::MAX)) as u16;
+			return;
+		}
 		if !self.actions.modal()
-			&& !self.help
+			&& self.layout_menu.is_none()
 			&& let Some(d) = self.current().map(str::to_owned)
 			&& let Some(Some((widget, out))) = self.with_page(&d, |page, world| page.wheel(world, x, y, rows))
 		{
@@ -560,6 +589,10 @@ impl App {
 
 	fn click(&mut self, x: u16, y: u16) {
 		if self.actions.modal() || self.help {
+			return;
+		}
+		if self.layout_menu.is_some() {
+			self.menu_click(x, y);
 			return;
 		}
 		if let Some(&(_, _, _, i)) = self.tab_hits.iter().find(|(x0, x1, row, _)| y == *row && x >= *x0 && x < *x1) {
@@ -577,6 +610,7 @@ impl App {
 	fn paste(&mut self, text: &str) {
 		if !self.actions.modal()
 			&& !self.help
+			&& self.layout_menu.is_none()
 			&& let Some(d) = self.current().map(str::to_owned)
 			&& let Some(Some((widget, out))) = self.with_page(&d, |page, world| page.paste(world, text))
 		{
@@ -605,8 +639,25 @@ impl App {
 			self.effects(fx);
 			return;
 		}
+		if self.layout_menu.is_some() {
+			self.menu_key(key);
+			return;
+		}
 		if self.help {
-			self.help = false;
+			// The arrows and the page keys scroll it; any other key closes it.
+			let by: i32 = match key.code {
+				KeyCode::Up | KeyCode::Char('k') => -1,
+				KeyCode::Down | KeyCode::Char('j') => 1,
+				KeyCode::PageUp => -10,
+				KeyCode::PageDown | KeyCode::Char(' ') => 10,
+				KeyCode::Home | KeyCode::Char('g') => -i32::from(u16::MAX),
+				KeyCode::End | KeyCode::Char('G') => i32::from(u16::MAX),
+				_ => {
+					self.help = false;
+					return;
+				}
+			};
+			self.help_scroll = (i32::from(self.help_scroll) + by).clamp(0, i32::from(u16::MAX)) as u16;
 			return;
 		}
 		// Whatever has the focus (`r` and `R` are a graph's ranges).
@@ -631,7 +682,11 @@ impl App {
 		let page = self.pages.get_mut(&d);
 		match key.code {
 			KeyCode::Char('q') => self.quit = true,
-			KeyCode::Char('?') => self.help = true,
+			KeyCode::Char('?') => {
+				self.help = true;
+				self.help_scroll = 0;
+			}
+			KeyCode::Char('L') => self.layout_menu = Some(0),
 			KeyCode::Char(c @ '1'..='9') => self.go_tab(c as usize - '1' as usize),
 			KeyCode::Char('[') => self.step_tab(-1),
 			KeyCode::Char(']') => self.step_tab(1),
@@ -697,6 +752,48 @@ impl App {
 				}
 			}
 			_ => {}
+		}
+	}
+
+	/// A key while the Layout menu is open: ↑↓ (Tab) its rows, ←→ (Enter, space: on) the choice of
+	/// the row, or Reset; Esc (L, q) closes it. Nothing else.
+	fn menu_key(&mut self, key: KeyEvent) {
+		let Some(row) = self.layout_menu else { return };
+		let rows = MENU_ROWS;
+		match key.code {
+			KeyCode::Esc | KeyCode::Char('L' | 'q') => self.layout_menu = None,
+			KeyCode::Up | KeyCode::Char('k') | KeyCode::BackTab => self.layout_menu = Some((row + rows - 1) % rows),
+			KeyCode::Down | KeyCode::Char('j') | KeyCode::Tab => self.layout_menu = Some((row + 1) % rows),
+			KeyCode::Left | KeyCode::Char('h') => self.menu_pick(row, -1),
+			KeyCode::Right | KeyCode::Char('l' | ' ') | KeyCode::Enter => self.menu_pick(row, 1),
+			_ => {}
+		}
+	}
+
+	/// The choice of the menu's `row` moved `by` (Reset: forward resets), kept; the dashboards laid
+	/// out anew at the next drawing, what has the focus kept on screen.
+	fn menu_pick(&mut self, row: usize, by: isize) {
+		match Choice::ALL.get(row) {
+			Some(&c) => self.arrange.step(c, by),
+			None if by > 0 => self.arrange.reset(),
+			None => return,
+		}
+		for p in self.pages.values_mut() {
+			p.reveal = true;
+		}
+	}
+
+	/// A click while the Layout menu is open: on a choice (its ‹ back, the rest on) or Reset, that;
+	/// elsewhere in it, nothing; outside it, it closes.
+	fn menu_click(&mut self, x: u16, y: u16) {
+		let hit = self.menu_hits.iter().rev().find(|(r, _)| r.contains((x, y).into())).map(|h| h.1);
+		match hit {
+			Some(MenuHit::Step(row, by)) => {
+				self.layout_menu = Some(row);
+				self.menu_pick(row, by);
+			}
+			Some(MenuHit::Menu) => {}
+			None => self.layout_menu = None,
 		}
 	}
 
@@ -945,6 +1042,17 @@ pub mod term {
 
 	pub type Term = Terminal<CrosstermBackend<Stdout>>;
 
+	/// A cell's height over its width, as the terminal says its size in pixels; none where it says
+	/// none (some terminals, and multiplexers, give no pixels), or something no font has.
+	pub fn cell_aspect() -> Option<f64> {
+		let s = crossterm::terminal::window_size().ok()?;
+		if s.width == 0 || s.height == 0 || s.columns == 0 || s.rows == 0 {
+			return None;
+		}
+		let aspect = (f64::from(s.height) / f64::from(s.rows)) / (f64::from(s.width) / f64::from(s.columns));
+		(1.2..=3.5).contains(&aspect).then_some(aspect)
+	}
+
 	pub fn restore() {
 		let _ = disable_raw_mode();
 		let _ = execute!(
@@ -1000,6 +1108,7 @@ pub async fn run(machine: Machine) -> Result<()> {
 	let (tx, mut rx) = mpsc::unbounded_channel();
 	let mut app = App::new(machine, tx)?;
 	let (mut terminal, _guard) = term::enter()?;
+	app.theme.cell = term::cell_aspect().unwrap_or(crate::theme::CELL);
 	app.start();
 	let mut events = crossterm::event::EventStream::new();
 	let mut tick = tokio::time::interval(Duration::from_millis(500));
@@ -1016,7 +1125,13 @@ pub async fn run(machine: Machine) -> Result<()> {
 		}
 		tokio::select! {
 			ev = events.next() => match ev {
-				Some(Ok(ev)) => app.on_terminal(ev),
+				Some(Ok(ev)) => {
+					// A font changed with the size: the cells' shape again.
+					if matches!(ev, Event::Resize(..)) {
+						app.theme.cell = term::cell_aspect().unwrap_or(app.theme.cell);
+					}
+					app.on_terminal(ev);
+				}
 				Some(Err(e)) => return Err(e.into()),
 				None => break,
 			},
@@ -1063,6 +1178,7 @@ mod tests {
 		};
 		let mut app = App::new(machine, tx).expect("app");
 		app.choices = Choices::none();
+		app.arrange = Arrange::default();
 		app.take_ui(serde_json::from_value(fixture(ui)).expect("ui"));
 		(app, rx)
 	}
@@ -1108,6 +1224,90 @@ mod tests {
 				}
 			}
 		}
+	}
+
+	#[tokio::test]
+	async fn the_layout_menu_lays_the_dashboard_out_anew_as_its_choices_change() {
+		let (mut app, _rx) = app("ui-default.json");
+		if let Some(d) = Data::from_value(fixture("stream-data.json")) {
+			app.on_data(d);
+		}
+		// The overview's rows, drawn at 120x40.
+		let rows = |app: &mut App| {
+			screen(app, 120, 40);
+			app.pages.get("overview").map(|p| p.height).unwrap_or(0)
+		};
+		let normal = rows(&mut app);
+		let key = |app: &mut App, code: KeyCode| app.on_key(KeyEvent::from(code));
+		key(&mut app, KeyCode::Char('L'));
+		assert_eq!(app.layout_menu, Some(0));
+		let s = screen(&mut app, 120, 40);
+		assert!(
+			s.contains(" Layout ") && s.contains("Columns  ‹ Auto ›") && s.contains("Density  ‹ Normal ›"),
+			"{s}"
+		);
+		// ↓ to the density, ← to Compact: laid out anew behind the menu, shorter; kept.
+		key(&mut app, KeyCode::Down);
+		key(&mut app, KeyCode::Left);
+		assert_eq!(app.arrange.layout().density, crate::arrange::Density::Compact);
+		let compact = rows(&mut app);
+		assert!(compact * 3 <= normal * 2, "compact {compact}, normal {normal}");
+		assert!(screen(&mut app, 120, 40).contains("Density  ‹ Compact ›"));
+		// The menu takes every key while open: q closes it, and quits nothing.
+		key(&mut app, KeyCode::Char('2'));
+		assert_eq!(app.current(), Some("overview"));
+		key(&mut app, KeyCode::Char('q'));
+		assert!(app.layout_menu.is_none() && !app.quit);
+		// Columns: 1 asked, 1 laid out; Reset (the last row, round from the first), as it was.
+		key(&mut app, KeyCode::Char('L'));
+		key(&mut app, KeyCode::Right);
+		assert_eq!(app.arrange.layout().columns, crate::arrange::Columns::One);
+		screen(&mut app, 120, 40);
+		let page = app.pages.get("overview").expect("page");
+		assert!(page.placed.iter().filter(|p| p.parents.is_empty()).all(|p| p.rect.width == 120));
+		key(&mut app, KeyCode::Up);
+		assert_eq!(app.layout_menu, Some(MENU_ROWS - 1));
+		key(&mut app, KeyCode::Enter);
+		assert_eq!(app.arrange.layout(), crate::arrange::Layout::default());
+		assert_eq!(rows(&mut app), normal);
+		// A click on the density's ‹ steps it back; one outside the menu closes it.
+		screen(&mut app, 120, 40);
+		let back = app
+			.menu_hits
+			.iter()
+			.find(|(_, h)| *h == MenuHit::Step(1, -1))
+			.map(|(r, _)| (r.x, r.y))
+			.expect("‹ of the density");
+		app.on_terminal(Event::Mouse(crossterm::event::MouseEvent {
+			kind: MouseEventKind::Down(MouseButton::Left),
+			column: back.0,
+			row: back.1,
+			modifiers: KeyModifiers::NONE,
+		}));
+		assert_eq!(app.arrange.layout().density, crate::arrange::Density::Compact);
+		app.on_terminal(Event::Mouse(crossterm::event::MouseEvent {
+			kind: MouseEventKind::Down(MouseButton::Left),
+			column: 1,
+			row: 30,
+			modifiers: KeyModifiers::NONE,
+		}));
+		assert!(app.layout_menu.is_none());
+	}
+
+	#[tokio::test]
+	async fn the_help_scrolls_and_any_other_key_closes_it() {
+		let (mut app, _rx) = app("ui-default.json");
+		app.on_key(KeyEvent::from(KeyCode::Char('?')));
+		let top = screen(&mut app, 80, 20);
+		assert!(top.contains("Every page") && top.contains("▼"), "{top}");
+		app.on_key(KeyEvent::from(KeyCode::End));
+		let bottom = screen(&mut app, 80, 20);
+		assert!(
+			app.help && bottom.contains("media: play or pause") && bottom.contains("▲"),
+			"{bottom}"
+		);
+		app.on_key(KeyEvent::from(KeyCode::Char('x')));
+		assert!(!app.help);
 	}
 
 	#[tokio::test]

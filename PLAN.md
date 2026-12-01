@@ -30,7 +30,7 @@ Reference checkout (read-only, never edit): `~/Projects/elamon`.
   unlocking (`unlock` has no meaning in a terminal: ignored), `rekey`.
 - State on disk: `$XDG_CONFIG_HOME/elamon-tui/machines.json` (mode 600: tokens), the last `ui` of
   each computer in `$XDG_CACHE_HOME/elamon-tui/`, per-widget choices (collapsed, range) in
-  `$XDG_STATE_HOME/elamon-tui/`.
+  `$XDG_STATE_HOME/elamon-tui/`, and the Layout menu's (the client's own) in its `layout.json`.
 
 ## Command line
 
@@ -53,13 +53,14 @@ for the code, and waits up to 100 s saying "confirm on the computer".
     src/net/client.rs      Client: get/post JSON, ApiError{status,code,message,body}, endpoints tried in order
     src/net/stream.rs      the NDJSON stream as a task: reconnect with backoff, `POST /stream/{id}` changes
     src/net/pair.rs        pairing link parsing, hello, pair
-    src/store.rs           machines.json, ui cache, per-widget choices
+    src/store.rs           machines.json, ui cache, per-widget choices, the layout's file
+    src/arrange.rs         the Layout menu's choices (columns, density), kept only as picked
     src/format.rs          formats (fixtures/formats.json), durations, times           [leaf]
     src/theme.rs           colours: names, levels and blend → terminal colours        [leaf]
     src/draw/              braille line chart, spark, meter, ring, segment bar, bars, axes, chart math  [leaf]
     src/app/               the model and the event loop: tabs, the dashboard stack (`open`), focus, scrolling, dialogs, toasts
-    src/ui/shell.rs        frame: title bar with header chips, tabs, status line, help
-    src/ui/grid.rs         the 4-column grid (2 when narrow; 8 when very wide), rows shared evenly
+    src/ui/shell.rs        frame: title bar with header chips, tabs, status line, help, the Layout menu
+    src/ui/grid.rs         the 4-column grid (2 when narrow; 8 when very wide; or as the Layout menu asks), rows shared evenly
     src/ui/widgets/<type>.rs   one file per widget type behind one trait
     src/actions/          running an action: params form, confirm, confirm_text, results, errors in words;
                            what the control widgets share (settling, debounce, held keys: settle.rs)
@@ -78,8 +79,9 @@ The widget trait (owned by the foundation; every widget file implements it):
 The whole of it, and how to write a widget, is in `src/ui/widgets/mod.rs`.
 
 `Cx` gives the widget's description, its state from the last `data` line, its history, the profile
-(fahrenheit, network_bits), the theme, and whether control is on. `Cmd` is how a widget asks the
-app for something: run an action, open a dashboard, change the stream (sort, log filter), fetch
+(fahrenheit, network_bits), the theme, whether control is on, and the layout's density (compact: a
+title line rather than a box, `common::card_head`; `Frame` says what a card's frame takes). `Cmd` is
+how a widget asks the app for something: run an action, open a dashboard, change the stream (sort, log filter), fetch
 `/history` or `/log`. Views keep their own UI state (scroll, selection, search text) and live as
 long as their dashboard's `ui` version.
 
@@ -87,7 +89,7 @@ long as their dashboard's `ui` version.
 
 `1`–`9`/`[` `]` tabs · `Tab`/`Shift-Tab`/arrows/`hjkl` focus · `Enter` act/open · `Esc`/`Backspace`
 back · `/` search (table, log) · `s` sort · `r` range (graph, timeline) · `f` level (log) ·
-`space` fold · `Ctrl-R` connect again now · `?` help · `q` quit (`R`, `S`, `F` step back). Mouse:
+`space` fold · `L` layout · `Ctrl-R` connect again now · `?` help · `q` quit (`R`, `S`, `F` step back). Mouse:
 click to focus/act (a widget that moved under the pointer a moment before is only focused), wheel
 to scroll. A paste (bracketed) goes only into a search being typed, never into a question.
 The help overlay (`src/ui/shell.rs`, `HELP`) is the full list.
