@@ -286,7 +286,7 @@
       "kind": "address",
       "key": "when",
       "label": "Shown when",
-      "hint": "Shown only while this value is there and isn't false or 0"
+      "hint": "Shown only while this value is there"
     },
     {
       "kind": "ref",
@@ -1096,7 +1096,7 @@
           "kind": "bool",
           "key": "ranges",
           "label": "Longer ranges",
-          "hint": "Offers the long history: an hour up to all of it"
+          "hint": "Offers the longer ranges, those the settings' [history] ranges names"
         }
       ],
       "example": {
@@ -1587,7 +1587,7 @@
           "kind": "bool",
           "key": "ranges",
           "label": "Longer ranges",
-          "hint": "Offers the long history: an hour up to all of it"
+          "hint": "Offers the longer ranges, those the settings' [history] ranges names"
         },
         {
           "kind": "enum",
@@ -1870,7 +1870,7 @@
         "kind": "address",
         "key": "when",
         "label": "Shown when",
-        "hint": "Shown only while this value is there and isn't false or 0"
+        "hint": "Shown only while this value is there"
       },
       {
         "kind": "any",

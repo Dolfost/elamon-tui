@@ -1,0 +1,53 @@
+{
+  "what": "The names of the long ranges (`[history] ranges`, `ranges` in `ui`, `range` of GET /api/v1/history) as the service, the page and the app each read them: docs/protocol.md, 'Range names'. `names`: a name, the seconds it spans (null for all of it) and how a chip says it, a unit and a count ('says') and in English ('text'). `not_names`: what is no name. `chips`: the chips of a widget whose own range is `own_seconds` and whose `ranges` are these, '' for its own.",
+  "least_seconds": 3600,
+  "most_seconds": 315360000,
+  "names": [
+    { "name": "1h", "seconds": 3600, "says": ["h", 1], "text": "1 h" },
+    { "name": "12h", "seconds": 43200, "says": ["h", 12], "text": "12 h" },
+    { "name": "13h", "seconds": 46800, "says": ["h", 13], "text": "13 h" },
+    { "name": "24h", "seconds": 86400, "says": ["h", 24], "text": "24 h" },
+    { "name": "36h", "seconds": 129600, "says": ["h", 36], "text": "36 h" },
+    { "name": "48h", "seconds": 172800, "says": ["h", 48], "text": "48 h" },
+    { "name": "87600h", "seconds": 315360000, "says": ["h", 87600], "text": "87600 h" },
+    { "name": "1d", "seconds": 86400, "says": ["d", 1], "text": "1 day" },
+    { "name": "2d", "seconds": 172800, "says": ["d", 2], "text": "2 days" },
+    { "name": "7d", "seconds": 604800, "says": ["d", 7], "text": "7 days" },
+    { "name": "30d", "seconds": 2592000, "says": ["d", 30], "text": "30 days" },
+    { "name": "90d", "seconds": 7776000, "says": ["d", 90], "text": "90 days" },
+    { "name": "3650d", "seconds": 315360000, "says": ["d", 3650], "text": "3650 days" },
+    { "name": "1y", "seconds": 31536000, "says": ["y", 1], "text": "Year" },
+    { "name": "2y", "seconds": 63072000, "says": ["y", 2], "text": "2 years" },
+    { "name": "10y", "seconds": 315360000, "says": ["y", 10], "text": "10 years" },
+    { "name": "all", "seconds": null, "says": ["all", null], "text": "All" }
+  ],
+  "not_names": [
+    "", " ", "h", "d", "y", "1", "24", "0h", "0d", "0y", "00h", "01h", "012h", "1m", "90m", "30s", "1w", "2w", "1mo",
+    "1H", "1D", "1Y", "ALL", "All", "aLL", "al", "alll", "everything", "1 h", " 1h", "1h ", "1h\n", "1hh", "1hd", "h1", "1h1",
+    "1.5h", "1,5h", "1e3h", "0x10h", "-1h", "+1h", "١h", "１h", "1ｈ", "87601h", "3651d", "11y", "100y", "1000000h",
+    "99999999999999999999h", "18446744073709551616h", "all ", " all", "1h,12h", "1h 12h", "null", "true"
+  ],
+  "chips": [
+    { "own_seconds": 600, "ranges": ["1h", "24h", "7d", "30d", "1y", "all"], "chips": ["", "1h", "24h", "7d", "30d", "1y", "all"] },
+    { "own_seconds": 86400, "ranges": ["1h", "24h", "7d", "30d", "1y", "all"], "chips": ["1h", "", "7d", "30d", "1y", "all"] },
+    {
+      "own_seconds": 600,
+      "ranges": ["1h", "12h", "24h", "36h", "48h", "7d", "30d", "1y", "all"],
+      "chips": ["", "1h", "12h", "24h", "36h", "48h", "7d", "30d", "1y", "all"]
+    },
+    {
+      "own_seconds": 86400,
+      "ranges": ["1h", "12h", "24h", "36h", "48h", "7d", "30d", "1y", "all"],
+      "chips": ["1h", "12h", "", "36h", "48h", "7d", "30d", "1y", "all"]
+    },
+    { "own_seconds": 600, "ranges": ["all", "7d", "1h", "2d"], "chips": ["", "1h", "2d", "7d", "all"] },
+    { "own_seconds": 600, "ranges": ["48h", "2d", "1d", "24h"], "chips": ["", "1d", "48h"] },
+    { "own_seconds": 600, "ranges": ["7d", "7d", "all", "all"], "chips": ["", "7d", "all"] },
+    { "own_seconds": 600, "ranges": ["1h", "90m", "2w", "7d", "soon", "01h", "11y"], "chips": ["", "1h", "7d"] },
+    { "own_seconds": 7200, "ranges": ["1h", "12h"], "chips": ["1h", "", "12h"] },
+    { "own_seconds": 3600, "ranges": ["1h", "12h"], "chips": ["", "12h"] },
+    { "own_seconds": 86400, "ranges": ["24h", "1d"], "chips": [] },
+    { "own_seconds": 600, "ranges": ["90m", "soon"], "chips": [] },
+    { "own_seconds": 600, "ranges": [], "chips": [] }
+  ]
+}

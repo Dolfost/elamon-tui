@@ -1,9 +1,0 @@
-{
-  "api": 2,
-  "app": "elamon",
-  "id": "0123456789abcdef0123456789abcdef",
-  "min_app": "0.6.0",
-  "name": "fixture",
-  "version": "0.11.4",
-  "widgets": 3
-}

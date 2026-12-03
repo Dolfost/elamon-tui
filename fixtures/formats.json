@@ -7,6 +7,7 @@
   { "format": "bytes", "unit": "B", "value": 8000000000, "text": "7.45 GiB" },
   { "format": "bytes", "unit": "B", "value": 16000000000, "text": "14.9 GiB" },
   { "format": "bytes", "unit": "B", "value": 128849018880, "text": "120 GiB" },
+  { "format": "bytes", "unit": "B", "value": 1125899906842624, "text": "1024 TiB" },
   { "format": "rate", "unit": "B/s", "value": 1024.5, "text": "1.00 KiB/s" },
   { "format": "rate", "unit": "B/s", "value": 1500.5, "text": "1.47 KiB/s" },
   { "format": "rate", "unit": "B/s", "value": 300.5, "text": "301 B/s" },

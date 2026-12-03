@@ -14,6 +14,7 @@
 #   ELAMON_SRC=path            the elamon checkout its starter settings come from (~/Projects/elamon)
 #   ELAMON_TUI=path            the elamon-tui --pair runs (target/debug/elamon-tui)
 #   THROWAWAY_DIR=path         a folder to use (and keep) instead of a temporary one
+#   RANGES='"1h", "36h", "all"'  the settings' own long ranges ([history] ranges; elamond 0.11.6)
 #
 # In its folder: `./elamond <command>` runs elamond on its settings and data (pair --yes, control
 # off, clients, revoke); `./stop` and `./start` stop and start the service again on the same port,
@@ -119,6 +120,10 @@ confirm = false
 name = "Web"
 url = "http://{host}:8080"
 TOML
+# Ranges of the settings' own for every graph and timeline (elamond 0.11.6 and later).
+if [[ -n "${RANGES:-}" ]]; then
+	printf '\n[history]\nranges = [%s]\n' "$RANGES" >> "$main"
+fi
 for f in dashboards events; do
 	cp "$ELAMON_SRC/elamond/src/$f.toml" "$work/cfg/elamond.d/$f.toml"
 	chmod 600 "$work/cfg/elamond.d/$f.toml"

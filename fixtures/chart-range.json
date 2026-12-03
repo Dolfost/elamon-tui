@@ -1,0 +1,8 @@
+[
+  { "data": [0, 42], "min": null, "max": null, "floor": 1, "binary": false, "range": [0, 50] },
+  { "data": [-5, 10], "min": -20, "max": null, "floor": 1, "binary": false, "range": [-20, 20] },
+  { "data": [45, 90], "min": 40, "max": 100, "floor": 1, "binary": false, "range": [40, 100] },
+  { "data": [-7, 3], "min": null, "max": null, "floor": 1, "binary": false, "range": [-10, 5] },
+  { "data": [20, 50], "min": 100, "max": null, "floor": 1, "binary": false, "range": [100, 200] },
+  { "data": [0, 600000], "min": null, "max": null, "floor": 65536, "binary": true, "range": [0, 1048576] }
+]

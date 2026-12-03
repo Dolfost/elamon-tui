@@ -35,6 +35,11 @@ fn check(rel: &str) {
 		// (tested by format.rs), the admin API and the editor (out of this client's scope).
 		_ if name.ends_with(".toml") || name == "UPSTREAM" => {}
 		"0.9/events.jsonl" | "0.9/ntfy.json" | "formats.json" => {}
+		// Read where what they hold is worked out: graph.rs (the names of ranges), draw/math.rs (a
+		// chart's scale). The zoom's arithmetic is the page's and the app's: this client doesn't zoom.
+		"range-names.json" | "chart-range.json" | "zoom.json" => {
+			read(rel);
+		}
 		_ if name.starts_with("admin-") || name.starts_with("editor") => {
 			read(rel);
 		}

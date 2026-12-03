@@ -207,7 +207,7 @@ impl Graph {
 		}
 		self.cursor = None;
 		self.note = None;
-		match chip.key {
+		match chip.key.as_deref() {
 			None => {
 				self.long = None;
 				Outcome::Cmd(Cmd::Remember("range".into(), Value::Null))
@@ -482,7 +482,7 @@ impl View for Graph {
 				chips.get(i).cloned()
 			};
 			return match chip {
-				Some(c) if c.key != shown.as_deref() => self.pick(cx, &c),
+				Some(c) if c.key != shown => self.pick(cx, &c),
 				_ => Outcome::Consumed,
 			};
 		}
@@ -499,8 +499,8 @@ impl View for Graph {
 			self.restored = true;
 			self.stale = false;
 			let kept = cx.choice("range").and_then(Value::as_str);
-			if let Some(chip) = Self::chips(cx).iter().find(|c| c.key.is_some() && c.key == kept) {
-				let key = chip.key.unwrap_or_default();
+			if let Some(chip) = kept_chip(&Self::chips(cx), kept) {
+				let key = chip.key.as_deref().unwrap_or_default();
 				self.long = Some(Long::asked(key));
 				return Outcome::Cmd(Cmd::History(key.to_owned()));
 			}
@@ -597,42 +597,76 @@ pub(super) fn when(ms: i64, now: i64) -> String {
 
 const HOUR_MS: i64 = 3_600_000;
 const DAY_MS: i64 = 24 * HOUR_MS;
+/// A year of a range's name is 365 days.
+const YEAR_MS: i64 = 365 * DAY_MS;
+/// The shortest range a name gives, and the longest but `all`.
+const RANGE_LEAST_MS: i64 = HOUR_MS;
+const RANGE_MOST_MS: i64 = 10 * YEAR_MS;
 
-/// The long ranges by the names `ranges` gives them, shortest first; none for all of it (history.js).
-const LONG_RANGES: [(&str, Option<i64>); 6] = [
-	("1h", Some(HOUR_MS)),
-	("24h", Some(DAY_MS)),
-	("7d", Some(7 * DAY_MS)),
-	("30d", Some(30 * DAY_MS)),
-	("1y", Some(365 * DAY_MS)),
-	("all", None),
-];
+/// A long range by its name (protocol.md, "Range names"; history.js `historyRange`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Range {
+	/// Its span, ms; none for all of it.
+	pub ms: Option<i64>,
+	/// As its name says it: the unit (`h`, `d`, `y`) and the count; none for `all`.
+	pub says: Option<(char, i64)>,
+}
 
-/// A long range's span, ms; none for `all` (or a name this client doesn't know).
+/// The long range `name` says, or none for what is no range's name: `all`, or a whole number of
+/// ASCII digits, six at most, without a leading zero, and `h`, `d` or `y` (365 days), an hour to
+/// ten years long. One that is no name is skipped wherever it comes, never an error.
+pub(super) fn range_of(name: &str) -> Option<Range> {
+	if name == "all" {
+		return Some(Range { ms: None, says: None });
+	}
+	let unit = name.chars().last()?;
+	let digits = &name[..name.len() - unit.len_utf8()];
+	let unit_ms = match unit {
+		'h' => HOUR_MS,
+		'd' => DAY_MS,
+		'y' => YEAR_MS,
+		_ => return None,
+	};
+	if digits.is_empty() || digits.len() > 6 || digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
+		return None;
+	}
+	let n: i64 = digits.parse().ok()?;
+	let ms = n * unit_ms;
+	(RANGE_LEAST_MS..=RANGE_MOST_MS).contains(&ms).then_some(Range {
+		ms: Some(ms),
+		says: Some((unit, n)),
+	})
+}
+
+/// A long range's span, ms; none for `all` (or what is no name).
 pub(super) fn range_ms(key: &str) -> Option<i64> {
-	LONG_RANGES.iter().find(|(k, _)| *k == key).and_then(|(_, ms)| *ms)
+	range_of(key).and_then(|r| r.ms)
 }
 
 /// One of the chips over a graph or a timeline: its own range, live (`key` none), or a long one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Chip {
-	pub key: Option<&'static str>,
+	pub key: Option<String>,
 	/// Its span, ms; `all` longer than any.
 	pub ms: i64,
 }
 
 /// The chips of a widget whose own range is `live_ms` and which offers `ranges`: its own and the
-/// long ones this client knows, shortest first, leaving out one as long as its own. None where it
-/// offers none (a small graph, a service before 0.7), or only its own would be left.
+/// long ones whose names this client reads, shortest first and `all` last, whatever the list's
+/// order; of two as long, the first named; none as long as its own. None where it offers none (a
+/// small graph, a service before 0.7), or only its own would be left.
 pub(super) fn chips(live_ms: i64, ranges: &[String]) -> Vec<Chip> {
-	let mut out: Vec<Chip> = LONG_RANGES
-		.iter()
-		.filter(|(k, ms)| ranges.iter().any(|r| r == k) && *ms != Some(live_ms))
-		.map(|&(k, ms)| Chip {
-			key: Some(k),
-			ms: ms.unwrap_or(i64::MAX),
-		})
-		.collect();
+	let mut out: Vec<Chip> = Vec::new();
+	for name in ranges {
+		let Some(r) = range_of(name) else { continue };
+		let ms = r.ms.unwrap_or(i64::MAX);
+		if ms != live_ms && !out.iter().any(|c| c.ms == ms) {
+			out.push(Chip {
+				key: Some(name.clone()),
+				ms,
+			});
+		}
+	}
 	if out.is_empty() {
 		return out;
 	}
@@ -641,27 +675,41 @@ pub(super) fn chips(live_ms: i64, ranges: &[String]) -> Vec<Chip> {
 	out
 }
 
-/// What a chip says: `10 min`, `1 h`, `24 h`, `7 days`, `Year`, `All`.
+/// The chip of the range kept from last time (`kept`, a name), where it is still offered: by its
+/// name, else one as long (`24h` kept, `1d` offered now). None where it isn't: its own range then.
+pub(super) fn kept_chip<'c>(chips: &'c [Chip], kept: Option<&str>) -> Option<&'c Chip> {
+	let kept = kept?;
+	let long = |c: &&Chip| c.key.is_some();
+	chips.iter().filter(long).find(|c| c.key.as_deref() == Some(kept)).or_else(|| {
+		let ms = range_of(kept)?.ms.unwrap_or(i64::MAX);
+		chips.iter().filter(long).find(|c| c.ms == ms)
+	})
+}
+
+/// What a long range's chip says, from its name, not from its length: `36 h`, `1 day`, `2 days`,
+/// `Year`, `2 years`, `All`.
+fn range_label(r: &Range) -> String {
+	match r.says {
+		None => "All".into(),
+		Some(('y', 1)) => "Year".into(),
+		Some(('y', n)) => format!("{n} years"),
+		Some(('d', 1)) => "1 day".into(),
+		Some(('d', n)) => format!("{n} days"),
+		Some((_, n)) => format!("{n} h"),
+	}
+}
+
+/// What a chip says: its own range by its length (`10 min`), a long one by its name.
 pub(super) fn chip_label(c: &Chip) -> String {
-	match c.key {
-		Some("1y") => "Year".into(),
-		Some("all") => "All".into(),
-		_ => format::span(c.ms),
+	match c.key.as_deref().and_then(range_of) {
+		Some(r) => range_label(&r),
+		None => format::span(c.ms),
 	}
 }
 
 /// The words for a long range that couldn't be loaded (strings.js `rangeFailed`).
 pub(super) fn failed_words(key: &str) -> String {
-	let label = LONG_RANGES
-		.iter()
-		.find(|(k, _)| *k == key)
-		.map(|&(k, ms)| {
-			chip_label(&Chip {
-				key: Some(k),
-				ms: ms.unwrap_or(i64::MAX),
-			})
-		})
-		.unwrap_or_else(|| key.to_owned());
+	let label = range_of(key).map_or_else(|| key.to_owned(), |r| range_label(&r));
 	format!("Couldn’t load “{label}”. Showing the live readings.")
 }
 
@@ -671,7 +719,7 @@ pub(super) fn step_chip<'c>(chips: &'c [Chip], shown: Option<&str>, forward: boo
 	if n == 0 {
 		return None;
 	}
-	let i = chips.iter().position(|c| c.key == shown).unwrap_or(0);
+	let i = chips.iter().position(|c| c.key.as_deref() == shown).unwrap_or(0);
 	chips.get(if forward { (i + 1) % n } else { (i + n - 1) % n })
 }
 
@@ -724,7 +772,7 @@ pub(super) fn draw_chips(
 		picked.bg(cx.theme.surface)
 	};
 	let dim = cx.theme.dim_style();
-	let current = chips.iter().position(|c| c.key == shown).unwrap_or(0);
+	let current = chips.iter().position(|c| c.key.as_deref() == shown).unwrap_or(0);
 	if full_width(chips) <= room {
 		let mut x = right - full_width(chips);
 		let mut out = Vec::new();
@@ -862,24 +910,89 @@ mod tests {
 
 	#[test]
 	fn chips_leave_out_one_as_long_as_its_own() {
-		let keys = |c: Vec<Chip>| c.iter().map(|c| c.key).collect::<Vec<_>>();
-		assert_eq!(
-			keys(chips(600_000, &all())),
-			[None, Some("1h"), Some("24h"), Some("7d"), Some("30d"), Some("1y"), Some("all")]
-		);
-		assert_eq!(
-			keys(chips(86_400_000, &all())),
-			[Some("1h"), None, Some("7d"), Some("30d"), Some("1y"), Some("all")]
-		);
+		let keys = |c: &[Chip]| c.iter().map(|c| c.key.clone().unwrap_or_default()).collect::<Vec<_>>();
+		assert_eq!(keys(&chips(600_000, &all())), ["", "1h", "24h", "7d", "30d", "1y", "all"]);
+		assert_eq!(keys(&chips(86_400_000, &all())), ["1h", "", "7d", "30d", "1y", "all"]);
 		assert!(chips(600_000, &[]).is_empty());
 		assert!(chips(600_000, &["nope".into()]).is_empty());
 		let labels: Vec<String> = chips(600_000, &all()).iter().map(chip_label).collect();
 		assert_eq!(labels, ["10 min", "1 h", "24 h", "7 days", "30 days", "Year", "All"]);
 		// Round, both ways.
 		let c = chips(600_000, &all());
-		assert_eq!(step_chip(&c, None, true).and_then(|c| c.key), Some("1h"));
-		assert_eq!(step_chip(&c, None, false).and_then(|c| c.key), Some("all"));
-		assert_eq!(step_chip(&c, Some("all"), true).map(|c| c.key), Some(None));
+		assert_eq!(step_chip(&c, None, true).and_then(|c| c.key.as_deref()), Some("1h"));
+		assert_eq!(step_chip(&c, None, false).and_then(|c| c.key.as_deref()), Some("all"));
+		assert_eq!(step_chip(&c, Some("all"), true).map(|c| c.key.as_deref()), Some(None));
+	}
+
+	fn shared(name: &str) -> Value {
+		let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures").join(name);
+		serde_json::from_str(&std::fs::read_to_string(path).expect("fixture")).expect("json")
+	}
+
+	/// The cases the service, the page and the app are tested on (fixtures/range-names.json).
+	#[test]
+	fn range_names_as_the_service_the_page_and_the_app_read_them() {
+		let f = shared("range-names.json");
+		for case in f["names"].as_array().expect("names") {
+			let name = case["name"].as_str().expect("name");
+			let r = range_of(name).unwrap_or_else(|| panic!("{name} is a name"));
+			assert_eq!(r.ms, case["seconds"].as_i64().map(|s| s * 1000), "{name}");
+			assert_eq!(range_label(&r), case["text"].as_str().expect("text"), "{name}");
+			assert!(failed_words(name).contains(case["text"].as_str().expect("text")), "{name}");
+		}
+		for name in f["not_names"].as_array().expect("not_names") {
+			let name = name.as_str().expect("a string");
+			assert_eq!(range_of(name), None, "{name:?} is no name");
+			assert_eq!(range_ms(name), None);
+		}
+		for case in f["chips"].as_array().expect("chips") {
+			let ranges = crate::proto::strings_of(&case["ranges"]);
+			let own = case["own_seconds"].as_i64().expect("own") * 1000;
+			let got: Vec<String> = chips(own, &ranges).iter().map(|c| c.key.clone().unwrap_or_default()).collect();
+			assert_eq!(got, crate::proto::strings_of(&case["chips"]), "{case}");
+		}
+	}
+
+	/// A `ui` whose settings name nine ranges (fixtures/0.11.6): every graph and timeline that
+	/// offers ranges has a chip for each, in order, its own among them.
+	#[test]
+	fn a_ui_with_ranges_of_the_settings_own() {
+		let ui: crate::proto::Ui = serde_json::from_value(shared("0.11.6/ui-ranges.json")).expect("ui");
+		let mut seen = 0;
+		for d in &ui.dashboards {
+			for w in d.all_widgets() {
+				let ranges = w.strings("ranges");
+				if ranges.is_empty() {
+					continue;
+				}
+				seen += 1;
+				let c = chips(600_000, &ranges);
+				assert_eq!(c.len(), ranges.len() + 1, "{}", w.id);
+				assert!(c.windows(2).all(|p| p[0].ms < p[1].ms), "{}", w.id);
+				let labels: Vec<String> = c.iter().map(chip_label).collect();
+				assert_eq!(
+					labels,
+					["10 min", "1 h", "12 h", "24 h", "36 h", "48 h", "7 days", "30 days", "Year", "All"]
+				);
+			}
+		}
+		assert!(seen > 0);
+	}
+
+	#[test]
+	fn a_kept_range_by_its_name_else_by_its_length() {
+		let names = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+		let c = chips(600_000, &names(&["1h", "1d", "36h", "all"]));
+		let key = |kept| kept_chip(&c, kept).and_then(|c| c.key.as_deref());
+		assert_eq!(key(Some("36h")), Some("36h"));
+		assert_eq!(key(Some("24h")), Some("1d"), "as long as one offered");
+		assert_eq!(key(Some("all")), Some("all"));
+		assert_eq!(key(Some("7d")), None, "no longer offered");
+		assert_eq!(key(Some("soon")), None);
+		assert_eq!(key(None), None);
+		// Never its own range for a name as long as it.
+		let c = chips(3_600_000, &names(&["1h", "12h"]));
+		assert_eq!(kept_chip(&c, Some("1h")), None);
 	}
 
 	fn graph() -> Kit {

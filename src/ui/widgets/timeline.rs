@@ -15,7 +15,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::common::{Frame, caption, card_head, compact, head_room, put, put_center};
 use super::graph::{
-	Chip, LOADING_WORDS, NOTE_MS, OFFLINE_RANGES, air, chips, compact_width, draw_chips, failed_words, range_ms, step_chip, when,
+	Chip, LOADING_WORDS, NOTE_MS, OFFLINE_RANGES, air, chips, compact_width, draw_chips, failed_words, kept_chip, range_ms, step_chip, when,
 };
 use super::{Answer, Cmd, Cx, Outcome, View};
 use crate::arrange::Density;
@@ -299,7 +299,7 @@ impl Timeline {
 		}
 		self.cursor = None;
 		self.note = None;
-		match chip.key {
+		match chip.key.as_deref() {
 			None => {
 				self.long = None;
 				Outcome::Cmd(Cmd::Remember("range".into(), Value::Null))
@@ -524,7 +524,7 @@ impl View for Timeline {
 				chips.get(i).cloned()
 			};
 			return match chip {
-				Some(c) if c.key != shown.as_deref() => self.pick(cx, &c),
+				Some(c) if c.key != shown => self.pick(cx, &c),
 				_ => Outcome::Consumed,
 			};
 		}
@@ -541,8 +541,8 @@ impl View for Timeline {
 			self.restored = true;
 			self.stale = false;
 			let kept = cx.choice("range").and_then(Value::as_str);
-			if let Some(chip) = Self::chips(cx).iter().find(|c| c.key.is_some() && c.key == kept) {
-				let key = chip.key.unwrap_or_default();
+			if let Some(chip) = kept_chip(&Self::chips(cx), kept) {
+				let key = chip.key.as_deref().unwrap_or_default();
 				self.long = Some(Long::asked(key));
 				return Outcome::Cmd(Cmd::History(key.to_owned()));
 			}

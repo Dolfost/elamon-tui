@@ -88,8 +88,8 @@ pub fn scale_with(series: &[Series], from: i64, min: Option<f64>, max: Option<f6
 	}
 	let bottom = match min.filter(|m| m.is_finite()) {
 		Some(m) => m,
-		// Below zero, the bottom is as round as the top.
-		None if low < 0.0 => -chart_scale(-low, None, 0.0, binary),
+		// Below zero, the least of the data with headroom, round (chartmath.js `chartRange`).
+		None if low < 0.0 => -nice_ceiling(-low * HEADROOM).min(f64::MAX),
 		None => 0.0,
 	};
 	if let Some(m) = max.filter(|m| m.is_finite() && *m > bottom) {
@@ -99,8 +99,11 @@ pub fn scale_with(series: &[Series], from: i64, min: Option<f64>, max: Option<f6
 	let hi = chart_scale(top, None, floor, binary);
 	if hi > bottom {
 		(bottom, hi)
+	} else if bottom > 0.0 {
+		// A top not above the bottom (a `min` over all the data): the next round number over it.
+		(bottom, nice_ceiling(bottom * HEADROOM).min(f64::MAX))
 	} else {
-		(bottom, (bottom + chart_scale(top - bottom, None, floor, binary)).min(f64::MAX))
+		(bottom, bottom + 1.0)
 	}
 }
 
@@ -371,6 +374,40 @@ pub fn tick_times(zone: &Zone, start: i64, end: i64, most: usize) -> (TickUnit, 
 mod tests {
 	use super::*;
 	use ratatui::style::Color;
+
+	/// The cases the page and the app are tested on (fixtures/chart-range.json).
+	#[test]
+	fn the_value_scale_as_the_page_and_the_app_work_it_out() {
+		let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/chart-range.json");
+		let cases: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).expect("fixture")).expect("json");
+		for c in cases.as_array().expect("cases") {
+			let v: Vec<Option<f64>> = c["data"].as_array().expect("data").iter().map(|x| x.as_f64()).collect();
+			let t: Vec<i64> = (0..v.len() as i64).collect();
+			let series = [Series {
+				t: &t,
+				v: &v,
+				color: Color::Reset,
+			}];
+			let got = scale_with(
+				&series,
+				i64::MIN,
+				c["min"].as_f64(),
+				c["max"].as_f64(),
+				c["floor"].as_f64(),
+				c["binary"].as_bool().expect("binary"),
+			);
+			assert_eq!(
+				vec![got.0, got.1],
+				c["range"]
+					.as_array()
+					.expect("range")
+					.iter()
+					.filter_map(|x| x.as_f64())
+					.collect::<Vec<_>>(),
+				"{c}"
+			);
+		}
+	}
 
 	#[test]
 	fn round_scales() {

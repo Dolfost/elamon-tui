@@ -3,7 +3,7 @@
   "endpoints": ["192.0.2.10", "100.64.0.7", "desk.example.net", "desk.tail0000.ts.net"],
   "id": "0123456789abcdef0123456789abcdef",
   "name": "fixture",
-  "profile": "galaxy-s25",
+  "profile": "pixel-9",
   "role": "admin",
   "token": "token"
 }

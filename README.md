@@ -158,7 +158,7 @@ And of the widget with the focus:
 | `Enter` `→` `←` | a table's row: open, close; a log: wrap (`x` too) |
 | `a`, `1`–`9` | a table row's actions; one of them, from its list |
 | `o` | a row's link; a log's older lines; what a button's command printed |
-| `r` `R` | a graph's or a timeline's next range; the one before |
+| `r` `R` | a graph's or a timeline's next range; the one before. The ranges are the computer's: `1 h` to `All`, or those its settings name (`36 h`, `90 days`; elamond 0.11.6) |
 | `←` `→` (`Shift`: by tenths), `Esc` | a graph or a timeline: read a moment; stop |
 | `f` `F` | a log's least level, up or down |
 | `Enter` `↑↓` `Esc` | a choice: open its list, pick; move in it; close it |
